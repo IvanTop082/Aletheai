@@ -1,0 +1,29 @@
+{
+  "deviceOrientation": "landscape",
+  "showStatusBar": false,
+  "networkTimeout": {
+    "request": 60000,
+    "connectSocket": 60000,
+    "uploadFile": 60000,
+    "downloadFile": 60000
+  },
+  "workers": {
+    "path": "src/workers",
+    "isSubpackage": true
+  },
+  "subpackages": [
+    {
+      "name": "stage1",
+      "root": "src/stage1/"
+    },
+    {
+      "name": "stage2",
+      "root": "src/stage2/"
+    },
+    {
+      "name": "moduleB",
+      "root": "src/moduleB/",
+      "independent": true
+    }
+  ]
+}
