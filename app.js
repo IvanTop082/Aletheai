@@ -1,37 +1,43 @@
-const HARDCODED_CASE_TEMPLATE = {
+"use strict";
+
+const DESIGN_WIDTH = 1280;
+const DESIGN_HEIGHT = 720;
+
+const ASSET_PATHS = {
+  room: "stage1/assets/background/tavern-room.png",
+  table: "stage1/assets/table/round-table.png",
+  suspectsBase: [
+    "stage1/assets/characters/pig.png",
+    "stage1/assets/characters/cat.png",
+    "stage1/assets/characters/bull.png",
+    "stage1/assets/characters/rabbit.png",
+    "stage1/assets/characters/dog.png",
+  ],
+  suspectsBlink: [
+    "stage1/assets/characters/pigblink.png",
+    "stage1/assets/characters/catblink.png",
+    "stage1/assets/characters/bullblink.png",
+    "stage1/assets/characters/rabbitblink.png",
+    "stage1/assets/characters/dogblink.png",
+  ],
+  suspectsTalk: [
+    "stage1/assets/characters/pigtalk.png",
+    "stage1/assets/characters/cattalk.png",
+    "stage1/assets/characters/bulltalk.png",
+    "stage1/assets/characters/rabbittalk.png",
+    "stage1/assets/characters/dogtalk.png",
+  ],
+};
+
+const CASE_TEMPLATE = {
   topic: "Computer Science",
   difficulty: "Medium",
   suspects: [
-    {
-      name: "Bram Ironhorn",
-      species: "Bull",
-      badge: "BL",
-      palette: ["#9f4a26", "#d57e4a", "#f2bc8d", "#ffd070"],
-    },
-    {
-      name: "Mira Nightwhisk",
-      species: "Cat",
-      badge: "CT",
-      palette: ["#4d4757", "#807591", "#c7bdd5", "#ffc878"],
-    },
-    {
-      name: "Pip Tallow",
-      species: "Pig",
-      badge: "PG",
-      palette: ["#734b33", "#b57f57", "#efc29c", "#ffd37a"],
-    },
-    {
-      name: "Nox Hopper",
-      species: "Rabbit",
-      badge: "RB",
-      palette: ["#37334a", "#686289", "#b8b2da", "#ffd68f"],
-    },
-    {
-      name: "Rook Emberpaw",
-      species: "Dog",
-      badge: "DG",
-      palette: ["#5f432d", "#8d6949", "#e6c9a8", "#e4bc73"],
-    },
+    { name: "Pip Tallow", species: "Pig", badge: "PG" },
+    { name: "Mira Nightwhisk", species: "Cat", badge: "CT" },
+    { name: "Bram Ironhorn", species: "Bull", badge: "BL" },
+    { name: "Nox Hopper", species: "Rabbit", badge: "RB" },
+    { name: "Rook Emberpaw", species: "Dog", badge: "DG" },
   ],
   trueStatements: [
     "Big O describes growth rate as input size increases, not exact stopwatch time.",
@@ -45,256 +51,12 @@ const HARDCODED_CASE_TEMPLATE = {
   misconceptionCategory: "Algorithm complexity interpretation",
 };
 
-const ASSET_PATHS = {
-  suspects: [
-    "assets/characters/bull.png",
-    "assets/characters/cat.png",
-    "assets/characters/pig.png",
-    "assets/characters/rabbit.png",
-    "assets/characters/dog.png",
-  ],
-  table: "assets/table/round-table.png",
-  roomBackground: "assets/background/tavern-room.png",
-};
-
-const gameState = {
-  score: 0,
-  streak: 0,
-  roundCount: 0,
-  activeRound: null,
-  selectedSuspect: null,
-  canAccuse: false,
-  mouseLocked: false,
-  scene: null,
-};
-
-const startScreenEl = document.getElementById("startScreen");
-const resultScreenEl = document.getElementById("resultScreen");
-const subtitleLineEl = document.getElementById("subtitleLine");
-const mouseLockBtn = document.getElementById("mouseLockBtn");
-const submitAccusationBtn = document.getElementById("submitAccusationBtn");
-const startRoundBtn = document.getElementById("startRoundBtn");
-const nextRoundBtn = document.getElementById("nextRoundBtn");
-const changeSettingsBtn = document.getElementById("changeSettingsBtn");
-const scoreValueEl = document.getElementById("scoreValue");
-const streakValueEl = document.getElementById("streakValue");
-const roundValueEl = document.getElementById("roundValue");
-const resultStatusEl = document.getElementById("resultStatus");
-const resultHeadingEl = document.getElementById("resultHeading");
-const resultBodyEl = document.getElementById("resultBody");
-const resultCategoryEl = document.getElementById("resultCategory");
-const payloadPreviewEl = document.getElementById("payloadPreview");
-const assetStatusEl = document.getElementById("assetStatus");
-const BUILD_TAG = "portraits41";
-
-function init() {
-  bindEvents();
-  initPhaserGame();
-  setMouseLockState(false);
-  updateHud();
-  setSubtitle("Press Start Round to begin the interrogation.");
-  setAssetStatus(`Asset status (${BUILD_TAG}):\nWaiting for scene...`);
+function clamp(value, min, max) {
+  return Math.max(min, Math.min(max, value));
 }
 
-function bindEvents() {
-  mouseLockBtn.addEventListener("click", () => {
-    if (!gameState.scene) {
-      return;
-    }
-    if (gameState.scene.isMouseLocked()) {
-      gameState.scene.exitMouseLock();
-    } else {
-      gameState.scene.requestMouseLock();
-    }
-  });
-
-  startRoundBtn.addEventListener("click", startRound);
-  submitAccusationBtn.addEventListener("click", submitAccusation);
-  nextRoundBtn.addEventListener("click", () => {
-    resultScreenEl.classList.add("hidden");
-    startRound();
-  });
-  changeSettingsBtn.addEventListener("click", () => {
-    resultScreenEl.classList.add("hidden");
-    startScreenEl.classList.remove("hidden");
-    gameState.canAccuse = false;
-    gameState.selectedSuspect = null;
-    submitAccusationBtn.disabled = true;
-    if (gameState.scene) {
-      gameState.scene.exitMouseLock();
-      gameState.scene.resetSceneState();
-    }
-    setSubtitle("Briefing screen open. Press Start Round when ready.");
-  });
-}
-
-function startRound() {
-  if (!gameState.scene) {
-    setSubtitle("Scene is still loading. Try again in a moment.");
-    return;
-  }
-
-  gameState.selectedSuspect = null;
-  gameState.canAccuse = false;
-  submitAccusationBtn.disabled = true;
-  startRoundBtn.disabled = true;
-  startRoundBtn.textContent = "Starting...";
-
-  const round = buildHardcodedRound();
-  gameState.activeRound = round;
-  gameState.roundCount += 1;
-  updateHud();
-
-  startScreenEl.classList.add("hidden");
-  resultScreenEl.classList.add("hidden");
-  gameState.scene.prepareRound(round);
-  gameState.scene.requestMouseLock();
-
-  if (gameState.mouseLocked) {
-    setSubtitle("Mouse look locked. Turn your head and look up/down with mouse movement.");
-  } else {
-    setSubtitle("Round started. Click inside the scene to lock mouse look.");
-  }
-
-  startRoundBtn.disabled = false;
-  startRoundBtn.textContent = "Start Round";
-}
-
-function onDialogueFinished() {
-  gameState.canAccuse = true;
-  submitAccusationBtn.disabled = false;
-  if (gameState.mouseLocked) {
-    setSubtitle("Aim at a suspect and click to select. Then aim at the table button and click to submit.");
-  } else {
-    setSubtitle("Click a suspect to select, then click the table button (or Submit Accusation).");
-  }
-}
-
-function submitAccusation() {
-  if (!gameState.activeRound || !gameState.canAccuse) {
-    const statementCount = gameState.activeRound?.statements?.length ?? HARDCODED_CASE_TEMPLATE.suspects.length;
-    setSubtitle(`Wait until all ${statementCount} statements are finished.`);
-    return;
-  }
-
-  if (gameState.selectedSuspect === null) {
-    setSubtitle("Select a suspect before submitting accusation.");
-    return;
-  }
-
-  const round = gameState.activeRound;
-  const correct = gameState.selectedSuspect === round.imposterIndex;
-  const imposterName = round.suspects[round.imposterIndex].name;
-  const accusedName = round.suspects[gameState.selectedSuspect].name;
-  gameState.canAccuse = false;
-  submitAccusationBtn.disabled = true;
-  gameState.scene?.lockAfterAccusation(round.imposterIndex);
-  gameState.scene?.exitMouseLock();
-
-  if (correct) {
-    gameState.streak += 1;
-    gameState.score += 120 + (gameState.streak - 1) * 30;
-  } else {
-    gameState.streak = 0;
-    gameState.score = Math.max(0, gameState.score - 50);
-  }
-  updateHud();
-
-  resultStatusEl.classList.remove("good", "bad");
-  if (correct) {
-    resultStatusEl.classList.add("good");
-    resultStatusEl.textContent = "Accusation Confirmed";
-    resultHeadingEl.textContent = `You exposed ${imposterName}`;
-    resultBodyEl.textContent = `Correct. ${imposterName} delivered the incorrect claim.`;
-    setSubtitle(`Correct accusation. ${imposterName} was the imposter.`);
-  } else {
-    resultStatusEl.classList.add("bad");
-    resultStatusEl.textContent = "Accusation Failed";
-    resultHeadingEl.textContent = `${accusedName} was innocent`;
-    resultBodyEl.textContent = `Wrong suspect. ${imposterName} was the imposter.`;
-    setSubtitle(`Incorrect accusation. ${imposterName} was the real imposter.`);
-  }
-
-  resultCategoryEl.textContent = `Misconception: ${round.misconceptionCategory}`;
-  resultBodyEl.textContent += ` ${round.explanation}`;
-  payloadPreviewEl.textContent = JSON.stringify(
-    {
-      topic: round.topic,
-      difficulty: round.difficulty,
-      suspects: round.suspects.map((suspect) => ({
-        name: suspect.name,
-        species: suspect.species,
-      })),
-      statements: round.statements,
-      imposterIndex: round.imposterIndex,
-      explanation: round.explanation,
-      misconceptionCategory: round.misconceptionCategory,
-    },
-    null,
-    2
-  );
-
-  resultScreenEl.classList.remove("hidden");
-}
-
-function buildHardcodedRound() {
-  const suspects = HARDCODED_CASE_TEMPLATE.suspects.map((suspect) => ({ ...suspect }));
-  const truths = shuffle([...HARDCODED_CASE_TEMPLATE.trueStatements]);
-  const suspectCount = suspects.length;
-  const imposterIndex = randomInt(0, suspectCount - 1);
-  const statements = [];
-  let truthCursor = 0;
-
-  for (let index = 0; index < suspectCount; index += 1) {
-    if (index === imposterIndex) {
-      statements.push(HARDCODED_CASE_TEMPLATE.falseStatement);
-    } else {
-      const fallbackTruth = HARDCODED_CASE_TEMPLATE.trueStatements[truthCursor % HARDCODED_CASE_TEMPLATE.trueStatements.length];
-      statements.push(truths[truthCursor] ?? fallbackTruth);
-      truthCursor += 1;
-    }
-  }
-
-  return {
-    topic: HARDCODED_CASE_TEMPLATE.topic,
-    difficulty: HARDCODED_CASE_TEMPLATE.difficulty,
-    suspects,
-    statements,
-    imposterIndex,
-    explanation: HARDCODED_CASE_TEMPLATE.explanation,
-    misconceptionCategory: HARDCODED_CASE_TEMPLATE.misconceptionCategory,
-  };
-}
-
-function updateHud() {
-  scoreValueEl.textContent = String(gameState.score);
-  streakValueEl.textContent = String(gameState.streak);
-  roundValueEl.textContent = String(gameState.roundCount);
-}
-
-function setSubtitle(text) {
-  subtitleLineEl.classList.remove("subtitle-animate");
-  void subtitleLineEl.offsetWidth;
-  subtitleLineEl.textContent = text;
-  subtitleLineEl.classList.add("subtitle-animate");
-}
-
-function setMouseLockState(locked) {
-  gameState.mouseLocked = locked;
-  mouseLockBtn.textContent = locked ? "Exit Mouse Look" : "Lock Mouse Look";
-  mouseLockBtn.classList.toggle("game-btn-danger", locked);
-  mouseLockBtn.classList.toggle("game-btn-ghost", !locked);
-}
-
-function setAssetStatus(text) {
-  if (!assetStatusEl) {
-    return;
-  }
-  assetStatusEl.textContent = text;
-}
-
-function isGameplayVisible() {
-  return startScreenEl.classList.contains("hidden") && resultScreenEl.classList.contains("hidden");
+function lerp(a, b, t) {
+  return a + (b - a) * t;
 }
 
 function randomInt(min, max) {
@@ -304,1096 +66,980 @@ function randomInt(min, max) {
 function shuffle(list) {
   for (let index = list.length - 1; index > 0; index -= 1) {
     const swapIndex = Math.floor(Math.random() * (index + 1));
-    [list[index], list[swapIndex]] = [list[swapIndex], list[index]];
+    const temp = list[index];
+    list[index] = list[swapIndex];
+    list[swapIndex] = temp;
   }
   return list;
 }
 
-function clamp(value, min, max) {
-  return Math.max(min, Math.min(max, value));
-}
+function makeRound() {
+  const suspects = CASE_TEMPLATE.suspects.map((suspect) => ({
+    name: suspect.name,
+    species: suspect.species,
+    badge: suspect.badge,
+  }));
+  const truths = shuffle(CASE_TEMPLATE.trueStatements.slice());
+  const imposterIndex = randomInt(0, suspects.length - 1);
+  const statements = [];
+  let truthCursor = 0;
 
-function hexColor(hex) {
-  return Phaser.Display.Color.HexStringToColor(hex).color;
-}
-
-function initPhaserGame() {
-  if (!window.Phaser) {
-    startRoundBtn.disabled = true;
-    setSubtitle("Phaser failed to load.");
-    return;
+  for (let index = 0; index < suspects.length; index += 1) {
+    if (index === imposterIndex) {
+      statements.push(CASE_TEMPLATE.falseStatement);
+    } else {
+      const fallback = CASE_TEMPLATE.trueStatements[truthCursor % CASE_TEMPLATE.trueStatements.length];
+      statements.push(truths[truthCursor] || fallback);
+      truthCursor += 1;
+    }
   }
 
-  const config = {
-    // Use Canvas renderer to avoid WebGL cross-origin texture restrictions with local assets.
-    type: Phaser.CANVAS,
-    parent: "gameContainer",
-    width: 1280,
-    height: 720,
-    backgroundColor: "#0a0404",
-    render: {
-      pixelArt: true,
-      antialias: false,
-    },
-    scale: {
-      mode: Phaser.Scale.FIT,
-      autoCenter: Phaser.Scale.CENTER_BOTH,
-      width: 1280,
-      height: 720,
-    },
-    scene: [InterrogationScene],
+  return {
+    topic: CASE_TEMPLATE.topic,
+    difficulty: CASE_TEMPLATE.difficulty,
+    suspects,
+    statements,
+    imposterIndex,
+    explanation: CASE_TEMPLATE.explanation,
+    misconceptionCategory: CASE_TEMPLATE.misconceptionCategory,
   };
-
-  // eslint-disable-next-line no-new
-  new Phaser.Game(config);
 }
 
-class InterrogationScene extends Phaser.Scene {
+class ImposterProtocolMiniGame {
   constructor() {
-    super("InterrogationScene");
+    this.systemInfo = wx.getSystemInfoSync ? wx.getSystemInfoSync() : {};
+    this.viewWidth = this.systemInfo.screenWidth || DESIGN_WIDTH;
+    this.viewHeight = this.systemInfo.screenHeight || DESIGN_HEIGHT;
+    this.dpr = this.systemInfo.pixelRatio || 1;
+    this.safeTop = (this.systemInfo.safeArea && this.systemInfo.safeArea.top) || 0;
+    this.safeBottom =
+      (this.systemInfo.safeArea && this.viewHeight - this.systemInfo.safeArea.bottom) || 0;
+
+    this.canvas = wx.createCanvas();
+    this.ctx = this.canvas.getContext("2d");
+    this.canvas.width = Math.floor(this.viewWidth * this.dpr);
+    this.canvas.height = Math.floor(this.viewHeight * this.dpr);
+    this.ctx.scale(this.dpr, this.dpr);
+
+    this.screen = "boot";
+    this.subtitle = "Preparing session...";
+    this.statusLine = "Loading mini-game runtime";
+    this.loadingProgress = 0;
+    this.assetsLoaded = 0;
+    this.assetsTotal = 0;
+    this.assetFailures = [];
+
+    this.assets = {
+      room: null,
+      table: null,
+      suspectsBase: [],
+      suspectsBlink: [],
+      suspectsTalk: [],
+    };
+
+    this.score = 0;
+    this.streak = 0;
+    this.roundCount = 0;
+    this.selectedSuspect = null;
+    this.canAccuse = false;
+    this.round = null;
+    this.result = null;
+    this.activeSpeakerIndex = -1;
+
     this.yaw = 0;
     this.pitch = 0;
     this.yawTarget = 0;
     this.pitchTarget = 0;
-    this.maxYaw = 185;
+    this.maxYaw = 360;
     this.maxPitchUp = 34;
-    this.maxPitchDown = 136;
+    this.maxPitchDown = 146;
     this.upLookVisualFactor = 0.45;
-    this.sensitivityX = 0.23;
-    this.sensitivityY = 0.16;
-    this.edgeResistanceMin = 0.12;
-    this.edgeResistanceCurve = 1.6;
-    this.characterSizeMultiplier = 1.72;
-    this.round = null;
-    this.dialogueEvent = null;
-    this.suspects = [];
-    this.hoverIndex = -1;
-    this.activeSpeakerIndex = -1;
-    this.panorama = null;
-    this.roomBackdrop = null;
-    this.suspectArtKeys = ["suspect-art-0", "suspect-art-1", "suspect-art-2", "suspect-art-3", "suspect-art-4"];
-    this.tableArtKey = "table-art";
-    this.assetMeta = [];
-    this.manualLoadStarted = new Set();
-    this.manualLoadFailed = new Set();
-    this.manualLoaders = new Map();
-    this.manualLoadTimers = new Map();
-    this.assetSummaryCache = "";
-    this.assetPollEvent = null;
-    this.sceneWarnings = [];
-    this.tableSubmit = null;
-    this.tableSubmitPointerHover = false;
-    this.tableSubmitReticleHover = false;
-  }
+    this.sensitivityX = 0.44;
+    this.sensitivityY = 0.22;
+    this.edgeResistanceMin = 0.62;
+    this.edgeResistanceCurve = 2.2;
+    this.lookFollowActive = 0.54;
+    this.lookFollowIdle = 0.32;
+    this.characterSizeMultiplier = 2.5;
+    this.hoveredSuspect = -1;
 
-  preload() {
-    this.assetMeta = [
-      {
-        key: this.suspectArtKeys[0],
-        path: ASSET_PATHS.suspects[0],
-        label: "Bull portrait",
-        domId: "asset-bull",
-      },
-      {
-        key: this.suspectArtKeys[1],
-        path: ASSET_PATHS.suspects[1],
-        label: "Cat portrait",
-        domId: "asset-cat",
-      },
-      {
-        key: this.suspectArtKeys[2],
-        path: ASSET_PATHS.suspects[2],
-        label: "Pig portrait",
-        domId: "asset-pig",
-      },
-      {
-        key: this.suspectArtKeys[3],
-        path: ASSET_PATHS.suspects[3],
-        label: "Rabbit portrait",
-        domId: "asset-rabbit",
-      },
-      {
-        key: this.suspectArtKeys[4],
-        path: ASSET_PATHS.suspects[4],
-        label: "Dog portrait",
-        domId: "asset-dog",
-      },
-      { key: this.tableArtKey, path: ASSET_PATHS.table, label: "Table art", domId: "asset-table" },
-      { key: "room-bg", path: ASSET_PATHS.roomBackground, label: "Room background", domId: "asset-roombg" },
-    ];
+    this.talkingSuspectIndex = -1;
+    this.talkEndsAt = 0;
+    this.nextMouthToggleAt = 0;
+    this.mouthOpenFrame = false;
+    this.statementsRevealed = [];
+    this.revealedCount = 0;
+    this.suspectBlink = [];
 
-    this.load.on(Phaser.Loader.Events.FILE_LOAD_ERROR, (file) => {
-      console.warn(`Asset failed to load: ${file.key}`);
-      this.updateAssetStatusPanel();
-    });
-    this.load.on(Phaser.Loader.Events.COMPLETE, () => {
-      this.updateAssetStatusPanel();
-    });
-
-    this.suspectArtKeys.forEach((key, index) => {
-      this.load.image(key, ASSET_PATHS.suspects[index]);
-    });
-    this.load.image(this.tableArtKey, ASSET_PATHS.table);
-    this.load.image("room-bg", ASSET_PATHS.roomBackground);
-  }
-
-  create() {
-    const safeStep = (label, fn) => {
-      try {
-        fn();
-      } catch (error) {
-        const message = error?.message ?? "unknown";
-        this.sceneWarnings.push(`${label}: ${message}`);
-        console.error(`Scene step failed (${label}):`, error);
-      }
+    this.interact = {
+      startButton: null,
+      submitButton: null,
+      lookToggleButton: null,
+      nextButton: null,
+      backButton: null,
+      suspects: [],
     };
 
-    safeStep("layers", () => this.createLayers());
+    this.touch = {
+      active: false,
+      lastX: 0,
+      lastY: 0,
+      startX: 0,
+      startY: 0,
+      startTime: 0,
+      moved: 0,
+    };
 
-    if (!this.bgLayer || !this.suspectLayer || !this.tableLayer || !this.foreLayer || !this.uiLayer) {
-      setAssetStatus(`Asset status (${BUILD_TAG}):\nScene setup failed at layer creation.`);
+    this.hidden = false;
+    this.lastFrameTime = 0;
+    this.pointer = {
+      x: this.viewWidth * 0.5,
+      y: this.viewHeight * 0.5,
+    };
+    this.pointerLockAvailable = false;
+    this.pointerLocked = false;
+    this.pointerLockRejected = false;
+    this.pointerLockRequestInFlight = false;
+    this.pointerLockTargets = [];
+    this.activePointerLockTarget = null;
+    this.fallbackMouseLookEnabled = false;
+    this.touchLookEnabled = true;
+    this.mouseSensitivityX = 0.9;
+    this.mouseSensitivityY = 0.7;
+    this.lastMouseX = null;
+    this.lastMouseY = null;
+    this.wxMouseLastX = null;
+    this.wxMouseLastY = null;
+    this.preferWxMouseMove = false;
+    this.lastWxMouseMoveAt = 0;
+    this.lastLookInputAt = 0;
+    this.pointerLockLastFailAt = 0;
+    this.pointerLockChangeHandler = null;
+    this.desktopMouseMoveHandler = null;
+    this.desktopClickHandler = null;
+    this.desktopMouseTrackHandler = null;
+    this.desktopKeyDownHandler = null;
+
+    this.resetBlinkTimers(Date.now());
+    this.bindLifecycle();
+    this.bindDesktopInput();
+    this.bindWxMouseMove();
+    this.bindTouch();
+    this.setupUpdateManager();
+    this.beginLoad();
+    this.loop = this.loop.bind(this);
+    this.requestNextFrame();
+  }
+
+  bindLifecycle() {
+    if (wx.onHide) {
+      wx.onHide(() => {
+        this.hidden = true;
+      });
+    }
+    if (wx.onShow) {
+      wx.onShow(() => {
+        this.hidden = false;
+        this.lastFrameTime = 0;
+      });
+    }
+    if (wx.onMemoryWarning) {
+      wx.onMemoryWarning(() => {
+        this.statusLine = "Memory pressure detected - continuing in low memory mode.";
+      });
+    }
+  }
+
+  setupUpdateManager() {
+    if (!wx.getUpdateManager) {
+      return;
+    }
+    const manager = wx.getUpdateManager();
+    manager.onUpdateReady(() => {
+      wx.showModal({
+        title: "Update available",
+        content: "A new version is ready. Restart now?",
+        success: (res) => {
+          if (res.confirm) {
+            manager.applyUpdate();
+          }
+        },
+      });
+    });
+  }
+
+  bindDesktopInput() {
+    if (
+      typeof document === "undefined" ||
+      !this.canvas ||
+      typeof this.canvas.addEventListener !== "function"
+    ) {
       return;
     }
 
-    safeStep("environment", () => this.createEnvironment());
-    safeStep("suspects", () => this.createSuspects());
-    safeStep("table", () => this.createTableAndForeground());
-    safeStep("reticle", () => this.createReticle());
-    safeStep("input", () => this.bindInput());
-    safeStep("placeholder data", () => this.loadPlaceholderSuspects());
-    safeStep("scene reset", () => this.resetSceneState());
-
-    gameState.scene = this;
-    safeStep("DOM promotion", () => this.promoteDomPreloadedAssets());
-    safeStep("manual injection", () => this.tryManualAssetInjection());
-    safeStep("asset polling", () => this.startAssetPolling());
-    this.updateAssetStatusPanel();
-  }
-
-  textureReady(key) {
-    if (!this.textures.exists(key)) {
-      return false;
-    }
-    const texture = this.textures.get(key);
-    if (!texture) {
-      return false;
-    }
-    const image = texture.getSourceImage();
-    return Boolean(image && image.width > 16 && image.height > 16);
-  }
-
-  updateAssetStatusPanel() {
-    const lines = [`Asset status (${BUILD_TAG}):`];
-
-    this.assetMeta.forEach((asset) => {
-      const ready = this.textureReady(asset.key);
-      const failed = this.manualLoadFailed.has(asset.key);
-      const started = this.manualLoadStarted.has(asset.key);
-      const domImage = document.getElementById(asset.domId);
-      const domReady = Boolean(domImage && domImage.complete && domImage.naturalWidth > 16);
-      const state = ready ? "OK" : failed ? "ERROR" : started ? "Retrying..." : "Missing";
-      const domFlag = domReady ? " dom:yes" : " dom:no";
-      lines.push(`${asset.label}: ${state}`);
-      if (!ready) {
-        lines.push(`  ${domFlag}`);
+    const candidates = [document.body, document.documentElement, this.canvas];
+    this.pointerLockTargets = candidates.filter((element) => {
+      if (!element) {
+        return false;
       }
+      const fn =
+        element.requestPointerLock ||
+        element.mozRequestPointerLock ||
+        element.webkitRequestPointerLock;
+      return typeof fn === "function";
     });
+    this.pointerLockAvailable = this.pointerLockTargets.length > 0;
 
-    if (this.sceneWarnings.length > 0) {
-      lines.push(`Warnings: ${this.sceneWarnings[this.sceneWarnings.length - 1]}`);
-    }
+    // On desktop we use pointer lock + delta movement, not drag-to-pan touch look.
+    this.touchLookEnabled = false;
 
-    const summary = lines.join("\n");
-    if (summary !== this.assetSummaryCache) {
-      this.assetSummaryCache = summary;
-      setAssetStatus(summary);
-    }
-  }
-
-  promoteDomPreloadedAssets() {
-    let promoted = false;
-    this.assetMeta.forEach((asset) => {
-      const domImage = document.getElementById(asset.domId);
-      if (!domImage) {
-        return;
+    this.pointerLockChangeHandler = () => {
+      const lockedElement =
+        document.pointerLockElement ||
+        document.mozPointerLockElement ||
+        document.webkitPointerLockElement ||
+        null;
+      const locked = Boolean(lockedElement);
+      this.pointerLocked = locked;
+      this.activePointerLockTarget = lockedElement;
+      if (locked) {
+        this.pointerLockRequestInFlight = false;
+        this.pointerLockRejected = false;
+        this.fallbackMouseLookEnabled = false;
+        this.setDesktopCursorHidden(true);
+      } else if (this.fallbackMouseLookEnabled && this.screen === "play") {
+        this.setDesktopCursorHidden(true);
+      } else {
+        this.setDesktopCursorHidden(false);
       }
-      if (domImage.complete && domImage.naturalWidth > 16 && domImage.naturalHeight > 16) {
-        if (this.injectTextureFromImage(asset.key, domImage)) {
-          promoted = true;
-        }
+      if (this.screen === "play") {
+        this.subtitle = locked
+          ? "Mouse look locked. Move mouse to turn your head. Press Esc to release."
+          : "Mouse look unlocked. Click LOCK MOUSE LOOK to re-enter.";
       }
-    });
-
-    if (promoted) {
-      this.rebuildPortraitAndTableIfNeeded();
-    }
-  }
-
-  injectTextureFromImage(key, image) {
-    if (!image) {
-      return false;
-    }
-    const width = image.naturalWidth ?? image.width ?? 0;
-    const height = image.naturalHeight ?? image.height ?? 0;
-    if (width < 16 || height < 16) {
-      return false;
-    }
-
-    if (this.textures.exists(key) && !this.textureReady(key)) {
-      this.textures.remove(key);
-    }
-    if (!this.textures.exists(key)) {
-      this.textures.addImage(key, image);
-    }
-    return this.textureReady(key);
-  }
-
-  tryManualAssetInjection() {
-    this.assetMeta.forEach((asset) => {
-      if (this.textureReady(asset.key)) {
-        return;
+    };
+    this.desktopMouseMoveHandler = (event) => {
+      this.onDesktopMouseMove(event);
+    };
+    this.desktopMouseTrackHandler = (event) => {
+      const point = this.clientToView(event.clientX, event.clientY);
+      const wxStale = Date.now() - this.lastWxMouseMoveAt > 180;
+      if (!this.preferWxMouseMove || wxStale) {
+        this.onFallbackMouseMove(point.x, point.y);
       }
-
-      if (this.manualLoaders.has(asset.key)) {
-        return;
+      this.pointer.x = point.x;
+      this.pointer.y = point.y;
+    };
+    this.desktopClickHandler = (event) => {
+      this.onDesktopClick(event);
+    };
+    this.desktopKeyDownHandler = (event) => {
+      if (event.key === "Escape" && this.pointerLocked) {
+        this.exitPointerLock();
       }
-
-      this.manualLoadStarted.add(asset.key);
-      const loader = new Image();
-      this.manualLoaders.set(asset.key, loader);
-
-      const finalize = () => {
-        const timer = this.manualLoadTimers.get(asset.key);
-        if (timer) {
-          window.clearTimeout(timer);
-        }
-        this.manualLoadTimers.delete(asset.key);
-        this.manualLoaders.delete(asset.key);
-      };
-
-      loader.onload = () => {
-        if (this.injectTextureFromImage(asset.key, loader)) {
-          this.manualLoadFailed.delete(asset.key);
-          this.rebuildPortraitAndTableIfNeeded();
-        } else {
-          this.manualLoadFailed.add(asset.key);
-        }
-        finalize();
-        this.updateAssetStatusPanel();
-      };
-      loader.onerror = () => {
-        this.manualLoadFailed.add(asset.key);
-        finalize();
-        this.updateAssetStatusPanel();
-      };
-
-      const timeoutHandle = window.setTimeout(() => {
-        this.manualLoadFailed.add(asset.key);
-        finalize();
-        this.updateAssetStatusPanel();
-      }, 8000);
-      this.manualLoadTimers.set(asset.key, timeoutHandle);
-
-      loader.src = new URL(asset.path, window.location.href).href;
-    });
-
-    this.promoteDomPreloadedAssets();
-    this.updateAssetStatusPanel();
-  }
-
-  startAssetPolling() {
-    this.assetPollEvent?.remove(false);
-    this.assetPollEvent = this.time.addEvent({
-      delay: 1400,
-      loop: true,
-      callback: () => {
-        this.tryManualAssetInjection();
-        if (this.assetMeta.length > 0 && this.assetMeta.every((asset) => this.textureReady(asset.key))) {
-          this.assetPollEvent?.remove(false);
-          this.assetPollEvent = null;
-          this.updateAssetStatusPanel();
-        }
-      },
-    });
-  }
-
-  rebuildPortraitAndTableIfNeeded() {
-    const snapshot = this.suspects.map((suspect) => ({
-      data: suspect.data,
-      locked: suspect.locked,
-      idlePhase: suspect.idlePhase,
-    }));
-
-    this.createEnvironment();
-    this.createSuspects();
-    this.createTableAndForeground();
-
-    this.suspects.forEach((suspect, index) => {
-      const previous = snapshot[index];
-      if (!previous) {
-        return;
-      }
-      suspect.locked = previous.locked;
-      suspect.idlePhase = previous.idlePhase;
-      if (previous.data) {
-        this.applySuspectData(index, previous.data);
-      }
-    });
-    this.refreshAllSuspects();
-    this.updateAssetStatusPanel();
-  }
-
-  update(time) {
-    this.yaw = Phaser.Math.Linear(this.yaw, this.yawTarget, 0.5);
-    this.pitch = Phaser.Math.Linear(this.pitch, this.pitchTarget, 0.5);
-
-    this.applyLayerTransforms();
-    this.applySuspectMotion(time);
-
-    if (this.isMouseLocked()) {
-      this.updateReticleTarget();
-    }
-
-    if (this.activeSpeakerIndex >= 0) {
-      this.refreshSuspectVisual(this.activeSpeakerIndex);
-    }
-
-    if (this.reticleDot && this.reticleRing) {
-      const reticleHot = gameState.canAccuse && (this.hoverIndex !== -1 || this.tableSubmitReticleHover);
-      this.reticleDot.setFillStyle(reticleHot ? 0xffddb0 : 0xc9b199, 1);
-      this.reticleRing.setStrokeStyle(2, reticleHot ? 0xffc789 : 0xc19f7e, reticleHot ? 0.95 : 0.7);
-    }
-
-    this.refreshTableSubmitButtonVisual();
-  }
-
-  createLayers() {
-    this.base = {
-      bg: new Phaser.Math.Vector2(640, 360),
-      suspects: new Phaser.Math.Vector2(640, 360),
-      table: new Phaser.Math.Vector2(640, 360),
-      fore: new Phaser.Math.Vector2(640, 360),
     };
 
-    this.bgLayer = this.add.container(this.base.bg.x, this.base.bg.y);
-    this.suspectLayer = this.add.container(this.base.suspects.x, this.base.suspects.y);
-    this.tableLayer = this.add.container(this.base.table.x, this.base.table.y);
-    this.foreLayer = this.add.container(this.base.fore.x, this.base.fore.y);
-    this.uiLayer = this.add.container(640, 360);
+    if (this.pointerLockAvailable) {
+      document.addEventListener("pointerlockchange", this.pointerLockChangeHandler);
+      document.addEventListener("mozpointerlockchange", this.pointerLockChangeHandler);
+      document.addEventListener("webkitpointerlockchange", this.pointerLockChangeHandler);
+    } else {
+      this.fallbackMouseLookEnabled = true;
+    }
+    document.addEventListener("mousemove", this.desktopMouseMoveHandler);
+    document.addEventListener("mousemove", this.desktopMouseTrackHandler);
+    document.addEventListener("keydown", this.desktopKeyDownHandler);
+    this.canvas.addEventListener("click", this.desktopClickHandler);
   }
 
-  createEnvironment() {
-    this.bgLayer.removeAll(true);
-    this.panorama = null;
-    this.roomBackdrop = null;
+  setDesktopCursorHidden(hidden) {
+    if (this.canvas && this.canvas.style) {
+      this.canvas.style.cursor = hidden ? "none" : "default";
+    }
+    if (typeof document !== "undefined" && document.body && document.body.style) {
+      document.body.style.cursor = hidden ? "none" : "";
+    }
+  }
 
-    if (this.textureReady("room-bg")) {
-      const roomBackdrop = this.add.image(0, -30, "room-bg").setOrigin(0.5, 0.5);
-      // Keep overscan for mouse-look while showing more of the room.
-      const roomScale = Math.max(1840 / roomBackdrop.width, 860 / roomBackdrop.height);
-      roomBackdrop.setScale(roomScale);
-      roomBackdrop.setTint(0x7f614e);
-      roomBackdrop.setAlpha(0.86);
-      this.roomBackdrop = roomBackdrop;
-
-      const ambientDark = this.add.rectangle(0, 32, 2600, 1500, 0x060202, 0.23);
-      const edgeVignetteTop = this.add.rectangle(0, -470, 2500, 260, 0x050202, 0.25);
-      const edgeVignetteBottom = this.add.rectangle(0, 390, 2500, 360, 0x030101, 0.56);
-      this.bgLayer.add([roomBackdrop, ambientDark, edgeVignetteTop, edgeVignetteBottom]);
+  bindWxMouseMove() {
+    if (typeof wx === "undefined" || typeof wx.onMouseMove !== "function") {
       return;
     }
 
-    this.ensurePanoramaTexture();
-    const wall = this.add.rectangle(0, -78, 1860, 980, 0x1b0606, 1);
-    const shade = this.add.rectangle(0, 120, 1860, 700, 0x0c0303, 0.92);
-    this.panorama = this.add.tileSprite(0, -212, 2350, 390, "panorama-strip");
-    this.panorama.setAlpha(0.84);
-    this.bgLayer.add([wall, shade, this.panorama]);
-  }
+    // Prefer native mini-game mouse deltas when available.
+    this.preferWxMouseMove = true;
 
-  createSuspects() {
-    this.suspectLayer.removeAll(true);
-    this.suspects = [];
-
-    const seats = [
-      // Side suspects are closer to player at the left/right edge of table.
-      { anchorX: -690, anchorY: 280, baseScale: 1.06 },
-      { anchorX: -360, anchorY: 200, baseScale: 0.94 },
-      { anchorX: 0, anchorY: 150, baseScale: 0.88 },
-      { anchorX: 360, anchorY: 200, baseScale: 0.94 },
-      { anchorX: 690, anchorY: 280, baseScale: 1.06 },
-    ];
-
-    // Swap Bull (index 0) and Pig (index 2) seat positions.
-    const seatBySuspectIndex = [2, 1, 0, 3, 4];
-    const perSuspectOffset = {
-      // Bull: slightly lower.
-      0: { x: 0, y: 34 },
-      // Pig: slightly left and down.
-      2: { x: -55, y: 28 },
-      // Rabbit: slightly higher.
-      3: { x: 0, y: -26 },
-      // Dog: slightly right and down.
-      4: { x: 55, y: 28 },
-    };
-    const perSuspectScale = {
-      // Pig slightly bigger.
-      2: 1.08,
-      // Dog slightly bigger.
-      4: 1.08,
-    };
-
-    this.suspectArtKeys.forEach((_, index) => {
-      const sourceSeat = seats[seatBySuspectIndex[index] ?? index] ?? seats[index];
-      const offset = perSuspectOffset[index] ?? { x: 0, y: 0 };
-      // Keep Bull (suspect index 0) bigger than others, but less oversized.
-      const bullBoost = index === 0 ? 1.24 : 1;
-      const scaleBoost = perSuspectScale[index] ?? 1;
-      const seat = {
-        ...sourceSeat,
-        anchorX: sourceSeat.anchorX + offset.x,
-        anchorY: sourceSeat.anchorY + offset.y,
-        baseScale: sourceSeat.baseScale * bullBoost * scaleBoost,
-      };
-      const suspect = this.createSuspect(index, seat);
-      this.suspects.push(suspect);
-      this.suspectLayer.add(suspect.container);
-    });
-  }
-
-  createSuspect(index, seat) {
-    const container = this.add.container(seat.anchorX, seat.anchorY);
-    const hasPortrait = this.textureReady(this.suspectArtKeys[index]);
-    const glow = this.add.ellipse(0, 30, 220, 260, 0xff9a5a, 0.12);
-    let portrait = null;
-    let portraitShadow = null;
-    let portraitBaseY = 142;
-    let earLeft = null;
-    let earRight = null;
-    let body = null;
-    let face = null;
-    let eyeLeft = null;
-    let eyeRight = null;
-    let badge = null;
-    let badgeText = null;
-
-    let frameY = 42;
-    let frameW = 136;
-    let frameH = 200;
-    let nameY = -136;
-    let speciesY = -112;
-    let hitZoneY = 30;
-    let hitZoneW = 220;
-    let hitZoneH = 252;
-
-    if (hasPortrait) {
-      portrait = this.add.image(0, portraitBaseY, this.suspectArtKeys[index]).setOrigin(0.5, 1);
-      const targetHeight = seat.baseScale > 1 ? 362 : 312;
-      const portraitScale = targetHeight / portrait.height;
-      portrait.setScale(portraitScale);
-
-      const portraitWidth = portrait.width * portraitScale;
-      const portraitHeight = portrait.height * portraitScale;
-      portraitShadow = this.add.ellipse(
-        0,
-        portraitBaseY + 12,
-        Math.max(126, portraitWidth * 0.52),
-        34,
-        0x080303,
-        0.78
-      );
-
-      container.add([portraitShadow, portrait]);
-
-      frameW = Math.max(132, portraitWidth * 0.72);
-      frameH = Math.max(188, portraitHeight * 0.85);
-      frameY = portraitBaseY - portraitHeight * 0.47;
-      nameY = frameY - frameH * 0.52 - 22;
-      speciesY = nameY + 24;
-      hitZoneW = Math.max(240, portraitWidth * 0.82);
-      hitZoneH = Math.max(262, portraitHeight + 36);
-      hitZoneY = frameY + 20;
-    } else {
-      earLeft = this.add.triangle(-40, -60, 0, 0, 32, -20, 15, 30, 0xc46f42, 1);
-      earRight = this.add.triangle(40, -60, 0, 0, -32, -20, -15, 30, 0xc46f42, 1);
-      body = this.add.rectangle(0, 44, 116, 182, 0xaf5d31, 1);
-      body.setStrokeStyle(3, 0x3c170f, 0.66);
-      face = this.add.ellipse(0, 10, 84, 74, 0xeebb8d, 1);
-      face.setStrokeStyle(2, 0x3d170f, 0.56);
-      eyeLeft = this.add.circle(-18, 2, 3, 0x170707, 1);
-      eyeRight = this.add.circle(18, 2, 3, 0x170707, 1);
-      badge = this.add.circle(0, 106, 20, 0xf3c875, 1);
-      badge.setStrokeStyle(2, 0x39130d, 0.7);
-      badgeText = this.add.text(0, 106, "X", {
-        fontFamily: '"Press Start 2P", monospace',
-        fontSize: "9px",
-        color: "#3a130c",
-      }).setOrigin(0.5);
-    }
-
-    const frame = this.add.rectangle(0, frameY, frameW, frameH, 0x000000, 0);
-    frame.setStrokeStyle(2, 0x8d4f34, 0.55);
-
-    const nameBack = this.add.rectangle(0, nameY, 220, 22, 0x1f0908, 0.9);
-    nameBack.setStrokeStyle(1, 0xffab67, 0.45);
-    const nameText = this.add.text(0, nameY, "UNKNOWN", {
-      fontFamily: '"Press Start 2P", monospace',
-      fontSize: "10px",
-      color: "#ffe9cf",
-    }).setOrigin(0.5);
-
-    const speciesBack = this.add.rectangle(0, speciesY, 100, 18, 0x1a0807, 0.9);
-    speciesBack.setStrokeStyle(1, 0xffab67, 0.36);
-    const speciesText = this.add.text(0, speciesY, "???", {
-      fontFamily: '"VT323", monospace',
-      fontSize: "20px",
-      color: "#d9b493",
-    }).setOrigin(0.5);
-
-    const hitZone = this.add.zone(0, hitZoneY, hitZoneW, hitZoneH).setInteractive({ useHandCursor: true });
-    hitZone.on("pointerover", () => {
-      if (!this.isMouseLocked()) {
-        this.hoverIndex = index;
-        this.refreshSuspectVisual(index);
+    wx.onMouseMove((event) => {
+      if (this.screen !== "play") {
+        this.wxMouseLastX = null;
+        this.wxMouseLastY = null;
+        return;
       }
-    });
-    hitZone.on("pointerout", () => {
-      if (!this.isMouseLocked() && this.hoverIndex === index) {
-        this.hoverIndex = -1;
-        this.refreshSuspectVisual(index);
-      }
-    });
-    hitZone.on("pointerdown", () => {
-      if (!this.isMouseLocked()) {
-        this.onSuspectClicked(index);
-      }
-    });
-
-    const fallbackParts = [earLeft, earRight, body, face, eyeLeft, eyeRight, badge, badgeText].filter(Boolean);
-    if (fallbackParts.length > 0) {
-      container.add(fallbackParts);
-    }
-
-    container.add([
-      glow,
-      frame,
-      nameBack,
-      nameText,
-      speciesBack,
-      speciesText,
-      hitZone,
-    ]);
-    container.sendToBack(glow);
-    container.setScale(seat.baseScale * this.characterSizeMultiplier);
-
-    return {
-      index,
-      anchorX: seat.anchorX,
-      anchorY: seat.anchorY,
-      baseScale: seat.baseScale,
-      idlePhase: Math.random() * Math.PI * 2,
-      portrait,
-      portraitShadow,
-      portraitBaseY,
-      container,
-      glow,
-      frame,
-      earLeft,
-      earRight,
-      body,
-      face,
-      eyeLeft,
-      eyeRight,
-      badge,
-      badgeText,
-      nameText,
-      speciesText,
-      locked: false,
-      data: null,
-    };
-  }
-
-  createTableAndForeground() {
-    this.tableLayer.removeAll(true);
-    this.foreLayer.removeAll(true);
-    this.tableSubmit = null;
-    this.tableSubmitPointerHover = false;
-    this.tableSubmitReticleHover = false;
-
-    // Soft layered falloff under the table to avoid hard shadow edges.
-    const underTableDarkCore = this.add.ellipse(0, 322, 1500, 250, 0x030101, 0.26);
-    const underTableDarkMid = this.add.ellipse(0, 432, 1880, 420, 0x020101, 0.22);
-    const underTableDarkWide = this.add.ellipse(0, 582, 2280, 640, 0x010001, 0.25);
-    const underTableDarkFar = this.add.ellipse(0, 760, 2800, 900, 0x010001, 0.3);
-    this.tableLayer.add([underTableDarkFar, underTableDarkWide, underTableDarkMid, underTableDarkCore]);
-
-    const tableGlow = this.add.ellipse(0, 146, 1180, 340, 0xff793d, 0.2);
-    this.tableLayer.add(tableGlow);
-
-    if (this.textureReady(this.tableArtKey)) {
-      const tableArt = this.add.image(0, 244, this.tableArtKey).setOrigin(0.5, 0.57);
-      const tableScale = 1550 / tableArt.width;
-      tableArt.setScale(tableScale);
-      this.tableLayer.add(tableArt);
-      const tableHighlight = this.add.ellipse(36, 186, 560, 120, 0xffcf90, 0.12);
-      this.tableLayer.add(tableHighlight);
-    } else {
-      const tableTop = this.add.ellipse(0, 204, 1180, 330, 0x4b1f11, 1);
-      tableTop.setStrokeStyle(3, 0xffb06d, 0.34);
-      const tableHighlight = this.add.ellipse(36, 174, 560, 120, 0xffcf90, 0.13);
-      this.tableLayer.add([tableTop, tableHighlight]);
-    }
-
-    const submitShadow = this.add.ellipse(0, 238, 296, 68, 0x0a0404, 0.38);
-    const submitBack = this.add.rectangle(0, 208, 252, 56, 0x2b110f, 0.92);
-    submitBack.setStrokeStyle(2, 0xffa76a, 0.62);
-    const submitInner = this.add.rectangle(0, 208, 236, 42, 0x70291a, 0.94);
-    const submitLabel = this.add.text(0, 208, "SUBMIT ACCUSATION", {
-      fontFamily: '"Press Start 2P", monospace',
-      fontSize: "10px",
-      color: "#ffdcb8",
-    }).setOrigin(0.5);
-    const submitZone = this.add.zone(0, 208, 270, 68).setInteractive({ useHandCursor: true });
-    submitZone.on("pointerover", () => {
-      this.tableSubmitPointerHover = true;
-      this.refreshTableSubmitButtonVisual();
-    });
-    submitZone.on("pointerout", () => {
-      this.tableSubmitPointerHover = false;
-      this.refreshTableSubmitButtonVisual();
-    });
-    submitZone.on("pointerdown", () => {
-      this.onTableSubmitPressed();
-    });
-    this.tableLayer.add([submitShadow, submitBack, submitInner, submitLabel, submitZone]);
-    this.tableSubmit = {
-      shadow: submitShadow,
-      back: submitBack,
-      inner: submitInner,
-      label: submitLabel,
-      zone: submitZone,
-    };
-    this.refreshTableSubmitButtonVisual();
-
-    const handLeft = this.add.ellipse(-565, 462, 250, 116, 0x090303, 0.52).setAngle(8);
-    const handRight = this.add.ellipse(565, 462, 250, 116, 0x090303, 0.52).setAngle(-8);
-    this.foreLayer.add([handLeft, handRight]);
-  }
-
-  createReticle() {
-    this.reticleRing = this.add.circle(0, 0, 15, 0x000000, 0);
-    this.reticleRing.setStrokeStyle(2, 0xc19f7e, 0.7);
-    this.reticleDot = this.add.circle(0, 0, 2, 0xc9b199, 1);
-    this.uiLayer.add([this.reticleRing, this.reticleDot]);
-  }
-
-  bindInput() {
-    this.input.on("pointermove", (pointer) => {
-      if (!this.isMouseLocked()) {
+      this.lastWxMouseMoveAt = Date.now();
+      if (!this.pointerLocked && !this.fallbackMouseLookEnabled) {
         return;
       }
 
-      const dx = pointer.event?.movementX ?? 0;
-      const dy = pointer.event?.movementY ?? 0;
-
-      // Direct first-person mapping (not inverted).
-      const yawResistance = this.getLookResistance(this.yawTarget, this.maxYaw);
-      this.yawTarget = clamp(this.yawTarget + dx * this.sensitivityX * yawResistance, -this.maxYaw, this.maxYaw);
-      this.pitchTarget = clamp(
-        this.pitchTarget + dy * this.sensitivityY,
-        -this.maxPitchUp,
-        this.maxPitchDown
-      );
-    });
-
-    this.input.on("pointerdown", () => {
-      if (this.isMouseLocked()) {
-        if (this.tableSubmitReticleHover) {
-          this.onTableSubmitPressed();
+      let dx = 0;
+      let dy = 0;
+      const hasMovement = typeof event.movementX === "number" || typeof event.movementY === "number";
+      if (hasMovement) {
+        dx = event.movementX || 0;
+        dy = event.movementY || 0;
+      } else {
+        const currentX =
+          typeof event.clientX === "number" ? event.clientX :
+          typeof event.x === "number" ? event.x :
+          null;
+        const currentY =
+          typeof event.clientY === "number" ? event.clientY :
+          typeof event.y === "number" ? event.y :
+          null;
+        if (currentX === null || currentY === null) {
           return;
         }
-        if (gameState.canAccuse && this.hoverIndex !== -1) {
-          this.onSuspectClicked(this.hoverIndex);
+        if (this.wxMouseLastX === null || this.wxMouseLastY === null) {
+          this.wxMouseLastX = currentX;
+          this.wxMouseLastY = currentY;
+          return;
         }
+        dx = currentX - this.wxMouseLastX;
+        dy = currentY - this.wxMouseLastY;
+        this.wxMouseLastX = currentX;
+        this.wxMouseLastY = currentY;
+      }
+
+      if (dx === 0 && dy === 0) {
         return;
       }
 
-      if (isGameplayVisible()) {
-        this.requestMouseLock();
-      }
-    });
-
-    this.handlePointerLockChange = () => {
-      const locked = this.isMouseLocked();
-      setMouseLockState(locked);
-
-      if (locked) {
-        this.tableSubmitPointerHover = false;
-        this.tableSubmitReticleHover = false;
-        this.refreshTableSubmitButtonVisual();
-        if (isGameplayVisible()) {
-          setSubtitle("Mouse look engaged. Look left/right/up/down. Press Esc to release.");
-        }
-      } else {
-        this.hoverIndex = -1;
-        this.tableSubmitReticleHover = false;
-        this.refreshTableSubmitButtonVisual();
-        this.refreshAllSuspects();
-        if (isGameplayVisible()) {
-          setSubtitle("Mouse look released. Click Lock Mouse Look to continue first-person control.");
-        }
-      }
-    };
-
-    this.handlePointerLockError = () => {
-      setMouseLockState(false);
-      if (isGameplayVisible()) {
-        setSubtitle("Pointer lock blocked. Click inside the scene and try again.");
-      }
-    };
-
-    document.addEventListener("pointerlockchange", this.handlePointerLockChange);
-    document.addEventListener("pointerlockerror", this.handlePointerLockError);
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
-      document.removeEventListener("pointerlockchange", this.handlePointerLockChange);
-      document.removeEventListener("pointerlockerror", this.handlePointerLockError);
-      this.assetPollEvent?.remove(false);
-      this.assetPollEvent = null;
+      const widthNorm = DESIGN_WIDTH / Math.max(this.viewWidth, 1);
+      const heightNorm = DESIGN_HEIGHT / Math.max(this.viewHeight, 1);
+      const baseX = this.pointerLocked ? this.mouseSensitivityX : this.mouseSensitivityX * 0.55;
+      const baseY = this.pointerLocked ? this.mouseSensitivityY : this.mouseSensitivityY * 0.55;
+      this.applyLookDelta(dx, dy, baseX, baseY, widthNorm, heightNorm);
     });
   }
 
-  applyLayerTransforms() {
-    const yawNorm = this.yaw / this.maxYaw;
-    const pitchNorm = this.getPitchNorm(this.pitch);
-    const roomShift = -yawNorm * 930;
-    const roomLift = -pitchNorm * 260;
-
-    // Background moves least; panoramic strip scrolls to reveal new direction.
-    this.bgLayer.setPosition(
-      this.base.bg.x + roomShift * 0.3,
-      this.base.bg.y + roomLift * 0.3
-    );
-    this.bgLayer.setRotation(0);
-    if (this.panorama) {
-      this.panorama.tilePositionX = yawNorm * 1140;
-      this.panorama.tilePositionY = pitchNorm * 170;
+  requestPointerLock() {
+    const now = Date.now();
+    if (
+      !this.pointerLockAvailable ||
+      this.pointerLocked ||
+      this.pointerLockRequestInFlight
+    ) {
+      return;
     }
-
-    // Characters and table are fixed in the same room, so move together.
-    this.suspectLayer.setPosition(
-      this.base.suspects.x + roomShift,
-      this.base.suspects.y + roomLift * 0.92
-    );
-    this.suspectLayer.setRotation(0);
-
-    this.tableLayer.setPosition(
-      this.base.table.x + roomShift,
-      this.base.table.y + roomLift * 0.92
-    );
-    this.tableLayer.setRotation(0);
-
-    // Foreground moves the most.
-    this.foreLayer.setPosition(
-      this.base.fore.x + roomShift * 1.18,
-      this.base.fore.y + roomLift * 1.26
-    );
-    this.foreLayer.setRotation(0);
-  }
-
-  applySuspectMotion(time) {
-    const t = time * 0.0014;
-    const yawNorm = this.yaw / this.maxYaw;
-    const pitchNorm = this.getPitchNorm(this.pitch);
-
-    this.suspects.forEach((suspect) => {
-      const idle = Math.sin(t + suspect.idlePhase) * 1.8;
-      suspect.container.x = suspect.anchorX;
-      suspect.container.y = suspect.anchorY + idle;
-      suspect.container.setScale(suspect.baseScale * this.characterSizeMultiplier);
-      suspect.container.angle = 0;
-
-      // Slight viewing-angle illusion while keeping seats physically fixed.
-      const lookShift = clamp(yawNorm * 4.2, -3.2, 3.2);
-      if (suspect.portrait) {
-        suspect.portrait.x = lookShift * 0.5;
-        suspect.portrait.y = suspect.portraitBaseY + pitchNorm * 2.4;
-        if (suspect.portraitShadow) {
-          suspect.portraitShadow.x = lookShift * 0.14;
-        }
-      } else {
-        suspect.face.x = lookShift * 0.26;
-        suspect.face.y = pitchNorm * 1.3;
-        suspect.eyeLeft.x = -18 + lookShift * 0.2;
-        suspect.eyeRight.x = 18 + lookShift * 0.2;
-        suspect.eyeLeft.y = 2 + pitchNorm * 0.5;
-        suspect.eyeRight.y = 2 + pitchNorm * 0.5;
-        suspect.badge.x = lookShift * 0.12;
-      }
-    });
-  }
-
-  loadPlaceholderSuspects() {
-    HARDCODED_CASE_TEMPLATE.suspects.forEach((suspect, index) => {
-      this.applySuspectData(index, suspect);
-    });
-  }
-
-  prepareRound(round) {
-    this.stopDialogue();
-    this.round = round;
-    this.activeSpeakerIndex = -1;
-    this.hoverIndex = -1;
-    gameState.selectedSuspect = null;
-
-    this.suspects.forEach((suspect, index) => {
-      suspect.locked = false;
-      this.applySuspectData(index, round.suspects[index]);
-    });
-    this.refreshAllSuspects();
-    this.playDialogue(round);
-  }
-
-  playDialogue(round) {
-    let index = 0;
-    const speakNext = () => {
-      if (!this.round || this.round !== round) {
-        return;
-      }
-      if (index >= round.statements.length) {
-        this.activeSpeakerIndex = -1;
-        this.refreshAllSuspects();
-        onDialogueFinished();
-        return;
-      }
-
-      this.activeSpeakerIndex = index;
-      this.refreshAllSuspects();
-      setSubtitle(`${round.suspects[index].name}: "${round.statements[index]}"`);
-      const duration = clamp(2500 + round.statements[index].length * 14, 2800, 5000);
-      this.dialogueEvent = this.time.delayedCall(duration, () => {
-        index += 1;
-        speakNext();
-      });
-    };
-
-    speakNext();
-  }
-
-  stopDialogue() {
-    if (this.dialogueEvent) {
-      this.dialogueEvent.remove(false);
-      this.dialogueEvent = null;
+    if (now - this.pointerLockLastFailAt < 1000) {
+      return;
     }
-  }
-
-  onSuspectClicked(index) {
-    if (!gameState.canAccuse || !this.round) {
-      setSubtitle(`Listen to all ${this.round?.statements?.length ?? this.suspects.length} statements before accusing.`);
+    this.pointerLockRequestInFlight = true;
+    const target = this.pointerLockTargets[0];
+    if (!target) {
+      this.pointerLockRequestInFlight = false;
+      this.handlePointerLockFailure(new Error("No pointer lock targets available."));
+      return;
+    }
+    const requestFn =
+      target.requestPointerLock ||
+      target.mozRequestPointerLock ||
+      target.webkitRequestPointerLock;
+    if (typeof requestFn !== "function") {
+      this.pointerLockRequestInFlight = false;
+      this.handlePointerLockFailure(new Error("Pointer lock request function not available."));
       return;
     }
 
-    gameState.selectedSuspect = index;
-    this.refreshAllSuspects();
-    this.refreshTableSubmitButtonVisual();
-    setSubtitle(`Selected ${this.round.suspects[index].name}. Click the table button to submit.`);
+    try {
+      const result = requestFn.call(target);
+      if (result && typeof result.then === "function") {
+        result
+          .then(() => {
+            this.pointerLockRequestInFlight = false;
+          })
+          .catch((error) => {
+            this.handlePointerLockFailure(error);
+          });
+        return;
+      }
+      this.pointerLockRequestInFlight = false;
+    } catch (error) {
+      this.handlePointerLockFailure(error);
+    }
   }
 
-  onTableSubmitPressed() {
-    submitAccusation();
+  exitPointerLock() {
+    if (typeof document === "undefined" || !this.pointerLocked) {
+      return;
+    }
+    const exitFn =
+      document.exitPointerLock ||
+      document.mozExitPointerLock ||
+      document.webkitExitPointerLock;
+    if (typeof exitFn === "function") {
+      exitFn.call(document);
+    }
+    this.pointerLockRequestInFlight = false;
   }
 
-  lockAfterAccusation(imposterIndex) {
-    this.activeSpeakerIndex = imposterIndex;
-    this.suspects.forEach((suspect, index) => {
-      suspect.locked = index !== imposterIndex;
+  onDesktopMouseMove(event) {
+    if (!this.pointerLocked || this.screen !== "play") {
+      return;
+    }
+    const dx = event.movementX || event.mozMovementX || event.webkitMovementX || 0;
+    const dy = event.movementY || event.mozMovementY || event.webkitMovementY || 0;
+    this.applyLookDelta(dx, dy, this.mouseSensitivityX, this.mouseSensitivityY, 1, 1);
+  }
+
+  onDesktopClick(event) {
+    if (!this.canvas) {
+      return;
+    }
+    if (this.screen === "play" && !this.pointerLocked) {
+      if (this.pointerLockAvailable && !this.pointerLockRejected) {
+        this.requestPointerLock();
+        // First click in gameplay should enter look mode (lock cursor), not select UI.
+        return;
+      }
+      const centerX = this.viewWidth * 0.5;
+      const centerY = this.viewHeight * 0.5;
+      this.handleTap(centerX, centerY);
+      return;
+    }
+    let x = this.viewWidth * 0.5;
+    let y = this.viewHeight * 0.5;
+    if (!this.pointerLocked) {
+      const point = this.clientToView(event.clientX, event.clientY);
+      x = point.x;
+      y = point.y;
+      this.pointer.x = x;
+      this.pointer.y = y;
+    }
+    this.handleTap(x, y);
+  }
+
+  onFallbackMouseMove(viewX, viewY) {
+    if (!this.fallbackMouseLookEnabled || this.pointerLocked || this.screen !== "play") {
+      this.lastMouseX = viewX;
+      this.lastMouseY = viewY;
+      return;
+    }
+
+    if (this.lastMouseX === null || this.lastMouseY === null) {
+      this.lastMouseX = viewX;
+      this.lastMouseY = viewY;
+      return;
+    }
+
+    const dx = viewX - this.lastMouseX;
+    const dy = viewY - this.lastMouseY;
+    this.lastMouseX = viewX;
+    this.lastMouseY = viewY;
+
+    const widthNorm = DESIGN_WIDTH / Math.max(this.viewWidth, 1);
+    const heightNorm = DESIGN_HEIGHT / Math.max(this.viewHeight, 1);
+    this.applyLookDelta(dx, dy, this.mouseSensitivityX * 0.5, this.mouseSensitivityY * 0.5, widthNorm, heightNorm);
+  }
+
+  handlePointerLockFailure(error) {
+    this.pointerLockRequestInFlight = false;
+    this.pointerLockLastFailAt = Date.now();
+    this.pointerLockRejected = true;
+    this.pointerLocked = false;
+    this.fallbackMouseLookEnabled = true;
+    this.setDesktopCursorHidden(this.screen === "play");
+    this.subtitle =
+      "Pointer lock blocked by this runtime. Using fallback mouse look (move mouse, no click-hold).";
+  }
+
+  clientToView(clientX, clientY) {
+    if (!this.canvas || typeof this.canvas.getBoundingClientRect !== "function") {
+      return { x: clientX, y: clientY };
+    }
+    const rect = this.canvas.getBoundingClientRect();
+    const localX = clamp(clientX - rect.left, 0, rect.width);
+    const localY = clamp(clientY - rect.top, 0, rect.height);
+    const x = (localX / Math.max(rect.width, 1)) * this.viewWidth;
+    const y = (localY / Math.max(rect.height, 1)) * this.viewHeight;
+    return { x, y };
+  }
+
+  applyLookDelta(dx, dy, sensitivityX, sensitivityY, widthNorm, heightNorm) {
+    this.lastLookInputAt = Date.now();
+    const yawResistance = this.getLookResistance(this.yawTarget, this.maxYaw);
+    this.yawTarget = clamp(
+      this.yawTarget + dx * sensitivityX * widthNorm * yawResistance,
+      -this.maxYaw,
+      this.maxYaw
+    );
+    this.pitchTarget = clamp(
+      this.pitchTarget + dy * sensitivityY * heightNorm,
+      -this.maxPitchUp,
+      this.maxPitchDown
+    );
+  }
+
+  getAimPoint() {
+    if (this.pointerLocked || (this.fallbackMouseLookEnabled && this.screen === "play")) {
+      return { x: this.viewWidth * 0.5, y: this.viewHeight * 0.5 };
+    }
+    return { x: this.pointer.x, y: this.pointer.y };
+  }
+
+  bindTouch() {
+    wx.onTouchStart((event) => {
+      const touch = event.touches && event.touches[0];
+      if (!touch) {
+        return;
+      }
+      this.touch.active = true;
+      this.touch.startX = touch.clientX;
+      this.touch.startY = touch.clientY;
+      this.touch.lastX = touch.clientX;
+      this.touch.lastY = touch.clientY;
+      this.touch.startTime = Date.now();
+      this.touch.moved = 0;
     });
-    this.refreshAllSuspects();
+
+    wx.onTouchMove((event) => {
+      if (!this.touch.active) {
+        return;
+      }
+      const touch = event.touches && event.touches[0];
+      if (!touch) {
+        return;
+      }
+
+      const dx = touch.clientX - this.touch.lastX;
+      const dy = touch.clientY - this.touch.lastY;
+
+      this.touch.moved += Math.abs(dx) + Math.abs(dy);
+      this.touch.lastX = touch.clientX;
+      this.touch.lastY = touch.clientY;
+
+      if (this.screen !== "play" || !this.touchLookEnabled) {
+        return;
+      }
+
+      const widthNorm = DESIGN_WIDTH / Math.max(this.viewWidth, 1);
+      const heightNorm = DESIGN_HEIGHT / Math.max(this.viewHeight, 1);
+      this.applyLookDelta(dx, dy, this.sensitivityX, this.sensitivityY, widthNorm, heightNorm);
+    });
+
+    const endTouch = (event) => {
+      if (!this.touch.active) {
+        return;
+      }
+
+      const changed = event.changedTouches && event.changedTouches[0];
+      const endX = changed ? changed.clientX : this.touch.lastX;
+      const endY = changed ? changed.clientY : this.touch.lastY;
+      const duration = Date.now() - this.touch.startTime;
+      const wasTap = duration < 320 && this.touch.moved < 24;
+
+      this.touch.active = false;
+      if (wasTap && !this.pointerLockAvailable) {
+        this.handleTap(endX, endY);
+      }
+    };
+
+    wx.onTouchEnd(endTouch);
+    wx.onTouchCancel(() => {
+      this.touch.active = false;
+    });
   }
 
-  resetSceneState() {
-    this.stopDialogue();
+  beginLoad() {
+    this.screen = "boot";
+    this.subtitle = "Downloading game package...";
+    this.statusLine = "Booting core assets";
+    this.loadingProgress = 0;
+
+    const startAssetLoad = () => this.loadAssets();
+    if (!wx.loadSubpackage) {
+      startAssetLoad();
+      return;
+    }
+
+    const initialPackageName = "stage1";
+    const loadTask = wx.loadSubpackage({
+      name: initialPackageName,
+      success: () => {
+        this.statusLine = `${initialPackageName} package loaded.`;
+        this.loadingProgress = 0.08;
+        this.preloadSecondarySubpackages();
+        startAssetLoad();
+      },
+      fail: () => {
+        this.statusLine = `Subpackage ${initialPackageName} failed, trying direct asset load.`;
+        startAssetLoad();
+      },
+    });
+
+    if (loadTask && loadTask.onProgressUpdate) {
+      loadTask.onProgressUpdate((res) => {
+        this.loadingProgress = clamp(((res.progress || 0) / 100) * 0.5, 0, 0.5);
+        this.statusLine = `Downloading ${initialPackageName} package ${res.progress || 0}%`;
+      });
+    }
+  }
+
+  preloadSecondarySubpackages() {
+    if (!wx.preDownloadSubpackage && !wx.loadSubpackage) {
+      return;
+    }
+    const names = ["stage2", "moduleB"];
+    for (let index = 0; index < names.length; index += 1) {
+      const name = names[index];
+      if (wx.preDownloadSubpackage) {
+        wx.preDownloadSubpackage({
+          name,
+          success: () => {},
+          fail: () => {},
+        });
+      } else if (wx.loadSubpackage) {
+        wx.loadSubpackage({
+          name,
+          success: () => {},
+          fail: () => {},
+        });
+      }
+    }
+  }
+
+  loadAssets() {
+    const assetList = [{ key: "room", path: ASSET_PATHS.room }, { key: "table", path: ASSET_PATHS.table }];
+    for (let index = 0; index < ASSET_PATHS.suspectsBase.length; index += 1) {
+      assetList.push({ key: `suspect-base-${index}`, path: ASSET_PATHS.suspectsBase[index] });
+      assetList.push({ key: `suspect-blink-${index}`, path: ASSET_PATHS.suspectsBlink[index], optional: true });
+      assetList.push({ key: `suspect-talk-${index}`, path: ASSET_PATHS.suspectsTalk[index], optional: true });
+    }
+
+    this.assetsTotal = assetList.length;
+    this.assetsLoaded = 0;
+    this.assetFailures = [];
+    this.statusLine = "Loading images...";
+
+    assetList.forEach((asset) => {
+      const image = wx.createImage();
+      image.onload = () => {
+        this.onAssetLoaded(asset, image);
+      };
+      image.onerror = () => {
+        this.onAssetFailed(asset);
+      };
+      image.src = asset.path;
+    });
+  }
+
+  onAssetLoaded(asset, image) {
+    const key = asset.key;
+    if (key === "room") {
+      this.assets.room = image;
+    } else if (key === "table") {
+      this.assets.table = image;
+    } else if (key.indexOf("suspect-base-") === 0) {
+      const suspectIndex = Number(key.split("-")[2]);
+      this.assets.suspectsBase[suspectIndex] = image;
+    } else if (key.indexOf("suspect-blink-") === 0) {
+      const suspectIndex = Number(key.split("-")[2]);
+      this.assets.suspectsBlink[suspectIndex] = image;
+    } else if (key.indexOf("suspect-talk-") === 0) {
+      const suspectIndex = Number(key.split("-")[2]);
+      this.assets.suspectsTalk[suspectIndex] = image;
+    }
+    this.assetsLoaded += 1;
+    this.loadingProgress = 0.5 + (this.assetsLoaded / Math.max(this.assetsTotal, 1)) * 0.5;
+    this.statusLine = `Loaded ${this.assetsLoaded}/${this.assetsTotal} assets`;
+    this.finishLoadIfReady();
+  }
+
+  onAssetFailed(asset) {
+    const key = asset.key;
+    this.assetsLoaded += 1;
+    if (!asset.optional) {
+      this.assetFailures.push(key);
+    }
+    this.loadingProgress = 0.5 + (this.assetsLoaded / Math.max(this.assetsTotal, 1)) * 0.5;
+    this.statusLine = asset.optional
+      ? `Optional asset missing: ${key}`
+      : `Asset failed: ${key}`;
+    this.finishLoadIfReady();
+  }
+
+  finishLoadIfReady() {
+    if (this.assetsLoaded < this.assetsTotal) {
+      return;
+    }
+    this.screen = "start";
+    this.subtitle = "Tap Start Round to begin the interrogation.";
+    this.statusLine =
+      this.assetFailures.length === 0
+        ? "All assets ready."
+        : `Loaded with ${this.assetFailures.length} fallback assets`;
+  }
+
+  requestNextFrame() {
+    if (typeof requestAnimationFrame === "function") {
+      requestAnimationFrame(this.loop);
+      return;
+    }
+    setTimeout(() => this.loop(Date.now()), 16);
+  }
+
+  loop(timeMs) {
+    if (!this.hidden) {
+      if (!this.lastFrameTime) {
+        this.lastFrameTime = timeMs || Date.now();
+      }
+      const now = timeMs || Date.now();
+      const dt = clamp((now - this.lastFrameTime) / 1000, 0, 0.05);
+      this.lastFrameTime = now;
+      this.update(now, dt);
+      this.draw(now);
+    }
+    this.requestNextFrame();
+  }
+
+  update(now) {
+    const recentLookInput = Date.now() - this.lastLookInputAt < 120;
+    const activelyLooking =
+      (this.screen === "play" && this.pointerLocked) ||
+      (this.screen === "play" && this.touchLookEnabled && this.touch.active) ||
+      (this.screen === "play" && this.fallbackMouseLookEnabled && recentLookInput);
+    const follow = activelyLooking ? this.lookFollowActive : this.lookFollowIdle;
+    this.yaw = lerp(this.yaw, this.yawTarget, follow);
+    this.pitch = lerp(this.pitch, this.pitchTarget, follow);
+    this.updateDialogue(now);
+    this.updateSuspectBlink(now);
+  }
+
+  updateDialogue(now) {
+    if (!this.round || this.screen !== "play") {
+      return;
+    }
+
+    if (this.talkingSuspectIndex !== -1) {
+      if (now >= this.nextMouthToggleAt) {
+        this.mouthOpenFrame = !this.mouthOpenFrame;
+        this.nextMouthToggleAt = now + 120;
+      }
+      if (now >= this.talkEndsAt) {
+        this.talkingSuspectIndex = -1;
+        this.mouthOpenFrame = false;
+        this.activeSpeakerIndex = -1;
+      }
+    } else {
+      this.mouthOpenFrame = false;
+    }
+
+    if (!this.canAccuse && this.revealedCount >= this.round.suspects.length && this.talkingSuspectIndex === -1) {
+      this.activeSpeakerIndex = -1;
+      this.canAccuse = true;
+      this.subtitle = "All statements heard. Select a suspect, then press SUBMIT ACCUSATION.";
+    }
+  }
+
+  triggerSuspectSpeech(index, now) {
+    if (!this.round || this.canAccuse) {
+      return;
+    }
+    const safeNow = now || Date.now();
+    const speaker = this.round.suspects[index];
+    const statement = this.round.statements[index];
+    this.activeSpeakerIndex = index;
+    this.talkingSuspectIndex = index;
+    this.mouthOpenFrame = true;
+    this.nextMouthToggleAt = safeNow + 120;
+    const duration = clamp(1600 + statement.length * 20, 2000, 5400);
+    this.talkEndsAt = safeNow + duration;
+
+    if (!this.statementsRevealed[index]) {
+      this.statementsRevealed[index] = true;
+      this.revealedCount += 1;
+    }
+
+    this.subtitle = `${speaker.name}: "${statement}"`;
+  }
+
+  updateSuspectBlink(now) {
+    if (!this.suspectBlink || this.suspectBlink.length !== CASE_TEMPLATE.suspects.length) {
+      this.resetBlinkTimers(now);
+    }
+    for (let index = 0; index < this.suspectBlink.length; index += 1) {
+      if (index === this.talkingSuspectIndex) {
+        continue;
+      }
+      const blink = this.suspectBlink[index];
+      if (!blink) {
+        continue;
+      }
+      if (now >= blink.until && now >= blink.nextAt) {
+        // Keep blinks readable; short flashes were too subtle.
+        blink.until = now + randomInt(180, 320);
+        blink.nextAt = now + randomInt(700, 1700);
+      }
+    }
+  }
+
+  resetBlinkTimers(now) {
+    const startAt = now || Date.now();
+    this.suspectBlink = CASE_TEMPLATE.suspects.map(() => ({
+      until: 0,
+      nextAt: startAt + randomInt(160, 900),
+    }));
+  }
+  handleTap(x, y) {
+    if (this.screen === "boot") {
+      return;
+    }
+
+    if (this.screen === "start") {
+      if (this.pointInRect(x, y, this.interact.startButton)) {
+        this.startRound();
+      }
+      return;
+    }
+
+    if (this.screen === "result") {
+      if (this.pointInRect(x, y, this.interact.nextButton)) {
+        this.startRound();
+        return;
+      }
+      if (this.pointInRect(x, y, this.interact.backButton)) {
+        this.screen = "start";
+        this.subtitle = "Tap Start Round to begin the interrogation.";
+        this.setDesktopCursorHidden(false);
+      }
+      return;
+    }
+
+    if (this.screen !== "play") {
+      return;
+    }
+
+    if (this.pointInRect(x, y, this.interact.lookToggleButton)) {
+      if (this.pointerLocked) {
+        this.exitPointerLock();
+      } else {
+        if (this.pointerLockRejected) {
+          this.pointerLockRejected = false;
+          this.subtitle = "Retrying mouse lock...";
+        }
+        this.requestPointerLock();
+      }
+      return;
+    }
+
+    if (this.canAccuse && this.selectedSuspect !== null && this.pointInRect(x, y, this.interact.submitButton)) {
+      this.submitAccusation();
+      return;
+    }
+
+    const suspectHitIndex = this.findSuspectHit(x, y);
+    if (suspectHitIndex === -1) {
+      if (!this.canAccuse) {
+        const remaining = Math.max(0, CASE_TEMPLATE.suspects.length - this.revealedCount);
+        this.subtitle = remaining > 0
+          ? `Click ${remaining} suspect${remaining === 1 ? "" : "s"} to hear statements.`
+          : "Select a suspect, then press SUBMIT ACCUSATION.";
+      }
+      return;
+    }
+
+    if (!this.canAccuse) {
+      this.triggerSuspectSpeech(suspectHitIndex, Date.now());
+      return;
+    }
+
+    this.selectedSuspect = suspectHitIndex;
+    const suspectName = this.round && this.round.suspects[suspectHitIndex]
+      ? this.round.suspects[suspectHitIndex].name
+      : "suspect";
+    this.subtitle = `Selected ${suspectName}. Tap SUBMIT ACCUSATION on the table.`;
+  }
+
+  findSuspectHit(x, y) {
+    for (let index = this.interact.suspects.length - 1; index >= 0; index -= 1) {
+      const suspectHit = this.interact.suspects[index];
+      if (this.pointInRect(x, y, suspectHit.rect)) {
+        return suspectHit.index;
+      }
+    }
+    return -1;
+  }
+
+  pointInRect(x, y, rect) {
+    if (!rect) {
+      return false;
+    }
+    return x >= rect.x && x <= rect.x + rect.w && y >= rect.y && y <= rect.y + rect.h;
+  }
+
+  startRound() {
+    this.round = makeRound();
+    this.roundCount += 1;
+    this.selectedSuspect = null;
+    this.canAccuse = false;
+    this.result = null;
+    this.screen = "play";
+    this.subtitle = "Click each suspect to hear their statement.";
     this.activeSpeakerIndex = -1;
-    this.hoverIndex = -1;
-    this.yaw = 0;
-    this.pitch = 0;
+    this.talkingSuspectIndex = -1;
+    this.talkEndsAt = 0;
+    this.nextMouthToggleAt = 0;
+    this.mouthOpenFrame = false;
+    this.statementsRevealed = this.round.suspects.map(() => false);
+    this.revealedCount = 0;
+    this.resetBlinkTimers(Date.now());
     this.yawTarget = 0;
     this.pitchTarget = 0;
-
-    this.suspects.forEach((suspect) => {
-      suspect.locked = false;
-    });
-    this.tableSubmitPointerHover = false;
-    this.tableSubmitReticleHover = false;
-    this.refreshTableSubmitButtonVisual();
-    this.refreshAllSuspects();
+    this.hoveredSuspect = -1;
+    this.lastMouseX = null;
+    this.lastMouseY = null;
+    this.wxMouseLastX = null;
+    this.wxMouseLastY = null;
+    if (this.pointerLockAvailable && !this.pointerLockRejected) {
+      this.requestPointerLock();
+    } else if (this.fallbackMouseLookEnabled) {
+      this.setDesktopCursorHidden(true);
+    }
   }
 
-  applySuspectData(index, data) {
-    const suspect = this.suspects[index];
-    if (!suspect || !data) {
+  submitAccusation() {
+    if (!this.round || !this.canAccuse || this.selectedSuspect === null) {
+      this.subtitle = "Choose a suspect before submitting.";
       return;
     }
-    suspect.data = data;
-    suspect.nameText.setText(data.name.toUpperCase());
-    suspect.speciesText.setText(data.species);
-    if (suspect.badgeText) {
-      suspect.badgeText.setText(data.badge);
-    }
-    if (suspect.earLeft) {
-      suspect.earLeft.setFillStyle(hexColor(data.palette[0]), 1);
-    }
-    if (suspect.earRight) {
-      suspect.earRight.setFillStyle(hexColor(data.palette[0]), 1);
-    }
-    if (suspect.body) {
-      suspect.body.setFillStyle(hexColor(data.palette[1]), 1);
-    }
-    if (suspect.face) {
-      suspect.face.setFillStyle(hexColor(data.palette[2]), 1);
-    }
-    if (suspect.badge) {
-      suspect.badge.setFillStyle(hexColor(data.palette[3]), 1);
-    }
-  }
+    const correct = this.selectedSuspect === this.round.imposterIndex;
+    const imposter = this.round.suspects[this.round.imposterIndex];
+    const accused = this.round.suspects[this.selectedSuspect];
 
-  updateReticleTarget() {
-    if (!gameState.canAccuse) {
-      if (this.hoverIndex !== -1) {
-        this.hoverIndex = -1;
-        this.refreshAllSuspects();
-      }
-      if (this.tableSubmitReticleHover) {
-        this.tableSubmitReticleHover = false;
-        this.refreshTableSubmitButtonVisual();
-      }
-      return;
+    if (correct) {
+      this.streak += 1;
+      this.score += 120 + (this.streak - 1) * 30;
+    } else {
+      this.streak = 0;
+      this.score = Math.max(0, this.score - 50);
     }
 
-    const centerX = this.scale.width * 0.5;
-    const centerY = this.scale.height * 0.5;
-    let bestIndex = -1;
-    let bestDistance = Number.POSITIVE_INFINITY;
-
-    this.suspects.forEach((suspect) => {
-      const bounds = suspect.frame.getBounds();
-      const distance = Phaser.Math.Distance.Between(centerX, centerY, bounds.centerX, bounds.centerY);
-      if (distance < 235 && distance < bestDistance) {
-        bestDistance = distance;
-        bestIndex = suspect.index;
-      }
-    });
-
-    if (bestIndex !== this.hoverIndex) {
-      this.hoverIndex = bestIndex;
-      this.refreshAllSuspects();
+    this.result = {
+      correct,
+      imposterName: imposter.name,
+      accusedName: accused.name,
+      explanation: this.round.explanation,
+      misconceptionCategory: this.round.misconceptionCategory,
+    };
+    if (this.pointerLocked) {
+      this.exitPointerLock();
     }
-
-    let submitHover = false;
-    if (this.tableSubmit && this.tableSubmit.zone && gameState.selectedSuspect !== null) {
-      const bounds = this.tableSubmit.zone.getBounds();
-      const submitDistance = Phaser.Math.Distance.Between(centerX, centerY, bounds.centerX, bounds.centerY);
-      submitHover = submitDistance < 140;
-    }
-    if (submitHover !== this.tableSubmitReticleHover) {
-      this.tableSubmitReticleHover = submitHover;
-      this.refreshTableSubmitButtonVisual();
-    }
-  }
-
-  refreshTableSubmitButtonVisual() {
-    if (!this.tableSubmit) {
-      return;
-    }
-
-    const actionable = Boolean(gameState.canAccuse && gameState.selectedSuspect !== null);
-    const hovered = Boolean(this.tableSubmitPointerHover || this.tableSubmitReticleHover);
-    const active = actionable && hovered;
-
-    this.tableSubmit.inner.setFillStyle(actionable ? (active ? 0xa53f21 : 0x7d301d) : 0x3a201a, 0.94);
-    this.tableSubmit.back.setFillStyle(actionable ? 0x2f130f : 0x23120f, 0.92);
-    this.tableSubmit.back.setStrokeStyle(2, active ? 0xffddb0 : actionable ? 0xffa76a : 0x8b6a56, active ? 1 : 0.62);
-    this.tableSubmit.shadow.setFillStyle(0x0a0404, actionable ? (active ? 0.46 : 0.38) : 0.28);
-    this.tableSubmit.label.setColor(actionable ? (active ? "#fff1d7" : "#ffdcb8") : "#a18a79");
-    this.tableSubmit.zone.input.cursor = actionable ? "pointer" : "default";
-  }
-
-  refreshAllSuspects() {
-    this.suspects.forEach((suspect) => this.refreshSuspectVisual(suspect.index));
-  }
-
-  refreshSuspectVisual(index) {
-    const suspect = this.suspects[index];
-    if (!suspect) {
-      return;
-    }
-
-    const hovered = this.hoverIndex === index;
-    const selected = gameState.selectedSuspect === index;
-    const speaking = this.activeSpeakerIndex === index;
-    const locked = suspect.locked;
-
-    suspect.container.alpha = locked ? 0.45 : 1;
-
-    let glowAlpha = 0.1;
-    let strokeColor = 0x8d4f34;
-    let strokeAlpha = 0.56;
-    let strokeWidth = 2;
-
-    if (hovered) {
-      glowAlpha = Math.max(glowAlpha, 0.38);
-      strokeColor = 0xffba7d;
-      strokeAlpha = 0.98;
-      strokeWidth = 3;
-    }
-
-    if (selected) {
-      glowAlpha = Math.max(glowAlpha, 0.5);
-      strokeColor = 0xffddab;
-      strokeAlpha = 1;
-      strokeWidth = 3;
-    }
-
-    if (speaking) {
-      const pulse = 0.22 + Math.abs(Math.sin(this.time.now / 150)) * 0.3;
-      glowAlpha = Math.max(glowAlpha, 0.33 + pulse);
-      strokeColor = 0xff8b5c;
-      strokeAlpha = 1;
-      strokeWidth = 3;
-    }
-
-    if (locked && !selected && !speaking) {
-      glowAlpha *= 0.35;
-    }
-
-    suspect.glow.setAlpha(glowAlpha);
-    suspect.frame.setStrokeStyle(strokeWidth, strokeColor, strokeAlpha);
-  }
-
-  requestMouseLock() {
-    if (this.isMouseLocked()) {
-      return;
-    }
-    const canvas = this.game.canvas;
-    if (!canvas || !canvas.requestPointerLock) {
-      setSubtitle("Pointer lock not supported by this browser.");
-      return;
-    }
-    const maybePromise = canvas.requestPointerLock();
-    if (maybePromise && typeof maybePromise.catch === "function") {
-      maybePromise.catch(() => {
-        this.handlePointerLockError?.();
-      });
-    }
-  }
-
-  exitMouseLock() {
-    if (document.pointerLockElement) {
-      document.exitPointerLock?.();
-    }
-  }
-
-  isMouseLocked() {
-    return document.pointerLockElement === this.game.canvas;
+    this.setDesktopCursorHidden(false);
+    this.canAccuse = false;
+    this.activeSpeakerIndex = this.round.imposterIndex;
+    this.screen = "result";
+    this.subtitle = correct
+      ? `Correct. ${imposter.name} was the imposter.`
+      : `Incorrect. ${imposter.name} was the imposter.`;
   }
 
   getLookResistance(axisValue, axisLimit) {
@@ -1410,104 +1056,533 @@ class InterrogationScene extends Phaser.Scene {
     return upNorm * this.upLookVisualFactor;
   }
 
-  ensurePanoramaTexture() {
-    const key = "panorama-strip";
-    if (this.textures.exists(key)) {
-      return;
+  getSuspectFrame(index, now) {
+    const basePortrait = this.assets.suspectsBase[index] || null;
+    const blinkPortrait = this.assets.suspectsBlink[index] || null;
+    const talkPortrait = this.assets.suspectsTalk[index] || null;
+
+    const isTalking =
+      this.screen === "play" &&
+      this.talkingSuspectIndex === index &&
+      this.mouthOpenFrame &&
+      this.activeSpeakerIndex === index &&
+      now < this.talkEndsAt;
+    if (isTalking && talkPortrait) {
+      return talkPortrait;
     }
 
-    const width = 1024;
-    const height = 256;
-    const g = this.add.graphics();
-    const topColor = Phaser.Display.Color.ValueToColor(0x2b0d09);
-    const bottomColor = Phaser.Display.Color.ValueToColor(0x100404);
-
-    for (let y = 0; y < height; y += 8) {
-      const t = y / (height - 1);
-      const r = Math.floor(Phaser.Math.Linear(topColor.red, bottomColor.red, t));
-      const gr = Math.floor(Phaser.Math.Linear(topColor.green, bottomColor.green, t));
-      const b = Math.floor(Phaser.Math.Linear(topColor.blue, bottomColor.blue, t));
-      g.fillStyle(Phaser.Display.Color.GetColor(r, gr, b), 1);
-      g.fillRect(0, y, width, 8);
+    const blink = this.suspectBlink[index];
+    const isBlinking =
+      this.screen === "play" &&
+      this.talkingSuspectIndex !== index &&
+      !!blink &&
+      now < blink.until;
+    if (isBlinking && blinkPortrait) {
+      return blinkPortrait;
     }
 
-    for (let x = 0; x < width; x += 96) {
-      const towerHeight = 140 + Math.floor((Math.sin(x * 0.012) + 1) * 28);
-      const topY = height - towerHeight;
-      g.fillStyle(0x2a120e, 0.95);
-      g.fillRect(x, topY, 62, towerHeight);
-
-      g.fillStyle(0xff904f, 0.09);
-      g.fillRect(x + 8, topY + 14, 44, 10);
-      g.fillRect(x + 12, topY + 46, 36, 7);
-      g.fillRect(x + 10, topY + 74, 40, 9);
-    }
-
-    for (let x = 0; x < width; x += 192) {
-      g.fillStyle(0x5e2f1f, 0.82);
-      g.fillRect(x, height - 166, 14, 166);
-      g.fillStyle(0xffa25f, 0.26);
-      g.fillRect(x + 4, height - 156, 6, 146);
-    }
-
-    for (let x = 0; x < width; x += 256) {
-      g.fillStyle(0xff9e5a, 0.18);
-      g.fillRect(x, 104 + Math.floor(Math.sin(x * 0.02) * 12), 140, 3);
-    }
-
-    g.generateTexture(key, width, height);
-    g.destroy();
+    return basePortrait || blinkPortrait || talkPortrait;
   }
 
-  createVentFan(x, y, direction) {
-    const container = this.add.container(x, y);
-    const casing = this.add.circle(0, 0, 44, 0x1e100d, 0.95);
-    casing.setStrokeStyle(3, 0x8a4d2e, 0.5);
-    const inner = this.add.circle(0, 0, 30, 0x2d1712, 0.95);
-    inner.setStrokeStyle(2, 0xff9158, 0.24);
+  draw(now) {
+    const ctx = this.ctx;
+    ctx.clearRect(0, 0, this.viewWidth, this.viewHeight);
 
-    const blades = [];
-    for (let blade = 0; blade < 4; blade += 1) {
-      const rect = this.add.rectangle(0, 0, 8, 36, 0x6c3b25, 0.9);
-      rect.setAngle(blade * 45);
-      blades.push(rect);
+    this.interact.suspects = [];
+    this.interact.submitButton = null;
+    this.interact.lookToggleButton = null;
+    this.interact.startButton = null;
+    this.interact.nextButton = null;
+    this.interact.backButton = null;
+    this.hoveredSuspect = -1;
+
+    this.drawBackground();
+    this.drawPlayScene(now);
+    this.drawHud();
+
+    if (this.screen === "boot") {
+      this.drawBootOverlay();
+    } else if (this.screen === "start") {
+      this.drawStartOverlay();
+    } else if (this.screen === "result") {
+      this.drawResultOverlay();
     }
-
-    const cap = this.add.circle(0, 0, 6, 0x170907, 1);
-    container.add([casing, inner, ...blades, cap]);
-    this.tweens.add({
-      targets: container,
-      angle: direction > 0 ? 360 : -360,
-      duration: 2200,
-      repeat: -1,
-    });
-    return container;
   }
 
-  createFogPuffs() {
-    for (let index = 0; index < 16; index += 1) {
-      const puff = this.add.ellipse(
-        Phaser.Math.Between(-760, 760),
-        Phaser.Math.Between(-200, 220),
-        Phaser.Math.Between(120, 260),
-        Phaser.Math.Between(26, 68),
-        0xffb883,
-        Phaser.Math.FloatBetween(0.03, 0.09)
+  drawBackground() {
+    const ctx = this.ctx;
+    const yawNorm = this.yaw / this.maxYaw;
+    const pitchNorm = this.getPitchNorm(this.pitch);
+
+    if (this.assets.room) {
+      const image = this.assets.room;
+      const coverScale = Math.max(this.viewWidth / image.width, this.viewHeight / image.height) * 1.3;
+      const drawW = image.width * coverScale;
+      const drawH = image.height * coverScale;
+      const shiftX = -yawNorm * 150;
+      const shiftY = -pitchNorm * 46;
+      const drawX = (this.viewWidth - drawW) * 0.5 + shiftX;
+      const drawY = (this.viewHeight - drawH) * 0.5 + shiftY - 24;
+      ctx.drawImage(image, drawX, drawY, drawW, drawH);
+    } else {
+      const grad = ctx.createLinearGradient(0, 0, 0, this.viewHeight);
+      grad.addColorStop(0, "#2a130d");
+      grad.addColorStop(1, "#120806");
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, this.viewWidth, this.viewHeight);
+    }
+
+    // Intentionally removed translucent scene wash/gradient overlays.
+  }
+  drawPlayScene(now) {
+    const ctx = this.ctx;
+    const sceneScale = Math.min(this.viewWidth / DESIGN_WIDTH, this.viewHeight / DESIGN_HEIGHT);
+    const centerX = this.viewWidth * 0.5;
+    const centerY = this.viewHeight * 0.5;
+    const yawNorm = this.yaw / this.maxYaw;
+    const pitchNorm = this.getPitchNorm(this.pitch);
+    const viewportHeightFactor = clamp(DESIGN_HEIGHT / Math.max(this.viewHeight, 1), 1, 1.35);
+    const portraitBaseScale = this.characterSizeMultiplier * viewportHeightFactor;
+    const suspectShiftX = -yawNorm * 420 * sceneScale;
+    const suspectShiftY = -pitchNorm * 110 * sceneScale;
+    const tableShiftX = -yawNorm * 540 * sceneScale;
+    const tableShiftY = -pitchNorm * 140 * sceneScale;
+    const foregroundShiftX = -yawNorm * 620 * sceneScale;
+    const foregroundShiftY = -pitchNorm * 165 * sceneScale;
+    const aimPoint = this.getAimPoint();
+    const bobT = now * 0.0018;
+
+    const seats = [
+      { x: -1050, y: 970, scale: 3.25, depth: 1.1 },
+      { x: -620, y: 540, scale: 2.20, depth: 0.92 },
+      { x: 0, y: 650, scale: 2.85, depth: 0.84 },
+      { x: 620, y: 450, scale: 2.10, depth: 0.92 },
+      { x: 1090, y: 1000, scale: 3.35, depth: 1.1 },
+    ];
+
+    // Draw Cat first, then Pig, so Pig appears above Cat on overlap.
+    const renderOrder = [1, 0, 2, 3, 4];
+    for (let drawIndex = 0; drawIndex < renderOrder.length; drawIndex += 1) {
+      const index = renderOrder[drawIndex];
+      const seat = seats[index];
+      const seatScale = seat.scale;
+      const idleBob = Math.sin(bobT + index * 0.9) * 2.4 * sceneScale;
+      const depthFactor = seat.depth;
+      const px = centerX + seat.x * sceneScale + suspectShiftX * depthFactor;
+      const py = centerY + seat.y * sceneScale + suspectShiftY * depthFactor + idleBob;
+
+      const suspectData = this.round ? this.round.suspects[index] : CASE_TEMPLATE.suspects[index];
+      const portrait = this.getSuspectFrame(index, now);
+      let rect;
+      if (portrait) {
+        const targetHeight = portraitBaseScale * seatScale * 182 * sceneScale;
+        const drawScale = targetHeight / portrait.height;
+        const drawW = portrait.width * drawScale;
+        const drawH = portrait.height * drawScale;
+        const drawX = px - drawW * 0.5;
+        const drawY = py - drawH;
+        const hovered = this.screen === "play" && this.pointInRect(aimPoint.x, aimPoint.y, {
+          x: drawX + drawW * 0.11,
+          y: drawY + drawH * 0.05,
+          w: drawW * 0.78,
+          h: drawH * 0.9,
+        });
+
+        if (hovered) {
+          this.hoveredSuspect = index;
+        }
+
+        // Intentionally removed translucent speaker glow ellipse.
+
+        ctx.drawImage(portrait, drawX, drawY, drawW, drawH);
+
+        rect = {
+          x: drawX + drawW * 0.11,
+          y: drawY + drawH * 0.05,
+          w: drawW * 0.78,
+          h: drawH * 0.9,
+        };
+      } else {
+        const fallbackW = 120 * sceneScale * seatScale;
+        const fallbackH = 180 * sceneScale * seatScale;
+        const drawX = px - fallbackW * 0.5;
+        const drawY = py - fallbackH;
+        ctx.fillStyle = "#925835";
+        ctx.fillRect(drawX, drawY, fallbackW, fallbackH);
+        rect = { x: drawX, y: drawY, w: fallbackW, h: fallbackH };
+      }
+
+      if (this.screen === "play") {
+        this.interact.suspects.push({ index, rect });
+      }
+
+      const nameY = Math.max(this.safeTop + 44 * sceneScale, rect.y - 24 * sceneScale);
+      this.drawLabel(
+        px,
+        nameY,
+        suspectData.name.toUpperCase(),
+        Math.max(11, 13 * sceneScale)
       );
-      puff.setAngle(Phaser.Math.Between(-8, 8));
-      this.bgLayer.add(puff);
-      this.tweens.add({
-        targets: puff,
-        x: puff.x + Phaser.Math.Between(-150, 150),
-        y: puff.y + Phaser.Math.Between(-26, 26),
-        alpha: { from: puff.alpha, to: puff.alpha * 0.45 },
-        duration: Phaser.Math.Between(3300, 5600),
-        yoyo: true,
-        repeat: -1,
-        ease: "Sine.inOut",
-      });
+      this.drawLabel(
+        px,
+        nameY + 20 * sceneScale,
+        suspectData.species,
+        Math.max(11, 12 * sceneScale)
+      );
+    }
+
+    const tableCenterX = centerX + tableShiftX;
+    const tableCenterY = centerY + 160 * sceneScale + tableShiftY;
+    if (this.assets.table) {
+      const table = this.assets.table;
+      const tableScale = (2550 / table.width) * sceneScale;
+      const tableW = table.width * tableScale;
+      const tableH = table.height * tableScale;
+      const tableX = tableCenterX - tableW * 0.5;
+      const tableY = tableCenterY - tableH * 0.57;
+      ctx.drawImage(table, tableX, tableY, tableW, tableH);
+    }
+
+    const submitActive = this.screen === "play" && this.canAccuse && this.selectedSuspect !== null;
+    const btnW = 252 * sceneScale;
+    const btnH = 56 * sceneScale;
+    const btnX = tableCenterX - btnW * 0.5;
+    const btnY = centerY + 94 * sceneScale + tableShiftY - btnH * 0.5;
+    this.interact.submitButton = { x: btnX, y: btnY, w: btnW, h: btnH };
+
+    this.roundRect(btnX, btnY, btnW, btnH, 8 * sceneScale, submitActive ? "#2f130f" : "#23120f");
+    this.strokeRoundRect(btnX, btnY, btnW, btnH, 8 * sceneScale, submitActive ? "#ffddb0" : "#8b6a56", Math.max(1.5, 2 * sceneScale));
+    this.roundRect(
+      btnX + 8 * sceneScale,
+      btnY + 7 * sceneScale,
+      btnW - 16 * sceneScale,
+      btnH - 14 * sceneScale,
+      6 * sceneScale,
+      submitActive ? "#7d301d" : "#3a201a"
+    );
+    ctx.fillStyle = submitActive ? "#fff1d7" : "#aa8f7b";
+    ctx.font = `${Math.max(9, 10 * sceneScale)}px sans-serif`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("SUBMIT ACCUSATION", tableCenterX, btnY + btnH * 0.5);
+
+    // Intentionally removed translucent foreground ellipse overlays.
+  }
+  drawHud() {
+    const ctx = this.ctx;
+    const pad = 16;
+    ctx.fillStyle = "#ffeacf";
+    ctx.font = "13px sans-serif";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "top";
+    ctx.fillText("Imposter Protocol", 24, this.safeTop + 16);
+
+    ctx.fillStyle = "#d7b28f";
+    ctx.font = "12px sans-serif";
+    ctx.fillText("Luffa Mini-Game Build", 24, this.safeTop + 34);
+
+    const rightW = 222;
+    const rightX = this.viewWidth - rightW - pad;
+    const rightY = this.safeTop + 10;
+    ctx.fillStyle = "#190807";
+    ctx.fillRect(rightX, rightY, rightW, 68);
+    ctx.strokeStyle = "#ffa660";
+    ctx.strokeRect(rightX, rightY, rightW, 68);
+
+    ctx.fillStyle = "#f6e4cb";
+    ctx.font = "12px sans-serif";
+    ctx.textAlign = "left";
+    ctx.fillText(`Score: ${this.score}`, rightX + 12, rightY + 14);
+    ctx.fillText(`Streak: ${this.streak}`, rightX + 12, rightY + 31);
+    ctx.fillText(`Round: ${this.roundCount}`, rightX + 12, rightY + 48);
+
+    if (this.screen === "play" && this.pointerLockAvailable) {
+      const lookHintX = rightX + 10;
+      const lookHintY = rightY + 76;
+      this.interact.lookToggleButton = { x: rightX, y: lookHintY - 2, w: rightW, h: 20 };
+
+      ctx.fillStyle = "#ffc491";
+      ctx.font = "11px sans-serif";
+      ctx.textAlign = "left";
+      ctx.textBaseline = "top";
+
+      let lookHintText = "Lock mouse look";
+      if (this.pointerLocked) {
+        lookHintText = "Exit mouse look (Esc)";
+      } else if (this.pointerLockRejected) {
+        lookHintText = "Retry mouse lock";
+      }
+      if (this.fallbackMouseLookEnabled) {
+        lookHintText = `Mouse-look: fallback. ${lookHintText}`;
+      }
+      ctx.fillText(lookHintText, lookHintX, lookHintY);
+    } else if (this.screen === "play" && this.fallbackMouseLookEnabled) {
+      ctx.fillStyle = "#ffc491";
+      ctx.font = "11px sans-serif";
+      ctx.textAlign = "left";
+      ctx.textBaseline = "top";
+      ctx.fillText("Mouse-look mode: fallback (no pointer lock)", rightX + 10, rightY + 76);
+    }
+
+    if (this.screen === "play" && !this.touchLookEnabled) {
+      const reticleX = this.viewWidth * 0.5;
+      const reticleY = this.viewHeight * 0.5;
+      ctx.strokeStyle = "#ffe5c9";
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(reticleX - 10, reticleY);
+      ctx.lineTo(reticleX + 10, reticleY);
+      ctx.moveTo(reticleX, reticleY - 10);
+      ctx.lineTo(reticleX, reticleY + 10);
+      ctx.stroke();
+      ctx.fillStyle = "#ffe5c9";
+      ctx.beginPath();
+      ctx.arc(reticleX, reticleY, 2, 0, Math.PI * 2);
+      ctx.fill();
     }
   }
+
+  drawSubtitle() {
+    const ctx = this.ctx;
+    const h = 78;
+    const y = this.viewHeight - h - Math.max(10, this.safeBottom + 8);
+    ctx.fillStyle = "#ffe7cc";
+    ctx.font = "15px sans-serif";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "top";
+    this.wrapText(this.subtitle, 30, y + 16, this.viewWidth - 64, 19);
+  }
+
+  drawBootOverlay() {
+    const ctx = this.ctx;
+    ctx.fillStyle = "#060202";
+    ctx.fillRect(0, 0, this.viewWidth, this.viewHeight);
+
+    const panelW = Math.min(520, this.viewWidth * 0.82);
+    const panelH = 190;
+    const panelX = (this.viewWidth - panelW) * 0.5;
+    const panelY = (this.viewHeight - panelH) * 0.5;
+    this.roundRect(panelX, panelY, panelW, panelH, 10, "#140807");
+    this.strokeRoundRect(panelX, panelY, panelW, panelH, 10, "#ffab67", 2);
+
+    ctx.fillStyle = "#ffe7cc";
+    ctx.font = "22px sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "top";
+    ctx.fillText("Booting Imposter Protocol", this.viewWidth * 0.5, panelY + 22);
+
+    const barX = panelX + 38;
+    const barY = panelY + 90;
+    const barW = panelW - 76;
+    const barH = 20;
+    this.roundRect(barX, barY, barW, barH, 6, "#2c1210");
+    this.roundRect(barX + 2, barY + 2, (barW - 4) * this.loadingProgress, barH - 4, 5, "#d4653b");
+
+    ctx.fillStyle = "#deb89a";
+    ctx.font = "14px sans-serif";
+    ctx.fillText(this.statusLine, this.viewWidth * 0.5, panelY + 124);
+  }
+
+  drawStartOverlay() {
+    const ctx = this.ctx;
+    ctx.fillStyle = "#080303";
+    ctx.fillRect(0, 0, this.viewWidth, this.viewHeight);
+
+    const panelW = Math.min(620, this.viewWidth * 0.86);
+    const panelH = 270;
+    const panelX = (this.viewWidth - panelW) * 0.5;
+    const panelY = (this.viewHeight - panelH) * 0.5;
+    this.roundRect(panelX, panelY, panelW, panelH, 12, "#180908");
+    this.strokeRoundRect(panelX, panelY, panelW, panelH, 12, "#ffab67", 2);
+
+    ctx.fillStyle = "#ffd8ba";
+    ctx.font = "16px sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "top";
+    ctx.fillText("First-Person Interrogation", this.viewWidth * 0.5, panelY + 24);
+
+    ctx.fillStyle = "#fff1df";
+    ctx.font = "30px sans-serif";
+    ctx.fillText("Imposter Protocol", this.viewWidth * 0.5, panelY + 50);
+
+    ctx.fillStyle = "#e2bd9d";
+    ctx.font = "16px sans-serif";
+    const briefing = this.pointerLockAvailable
+      ? "Press Start Round to lock cursor. Move mouse to look, click suspects to hear statements, then submit on the table button."
+      : "Touch and drag to look around, tap suspects to hear statements, then submit on the table button.";
+    this.wrapText(
+      briefing,
+      panelX + 38,
+      panelY + 104,
+      panelW - 76,
+      22,
+      "center"
+    );
+
+    const btnW = 280;
+    const btnH = 56;
+    const btnX = this.viewWidth * 0.5 - btnW * 0.5;
+    const btnY = panelY + panelH - 84;
+    this.interact.startButton = { x: btnX, y: btnY, w: btnW, h: btnH };
+    this.roundRect(btnX, btnY, btnW, btnH, 9, "#84311c");
+    this.strokeRoundRect(btnX, btnY, btnW, btnH, 9, "#ffcda0", 2);
+    ctx.fillStyle = "#fff0dc";
+    ctx.font = "20px sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("Start Round", this.viewWidth * 0.5, btnY + btnH * 0.5);
+  }
+
+  drawResultOverlay() {
+    const ctx = this.ctx;
+    const result = this.result || {
+      correct: false,
+      imposterName: "Unknown",
+      accusedName: "Unknown",
+      explanation: "",
+      misconceptionCategory: "",
+    };
+
+    ctx.fillStyle = "#070202";
+    ctx.fillRect(0, 0, this.viewWidth, this.viewHeight);
+
+    const panelW = Math.min(700, this.viewWidth * 0.9);
+    const panelH = 360;
+    const panelX = (this.viewWidth - panelW) * 0.5;
+    const panelY = (this.viewHeight - panelH) * 0.5;
+    this.roundRect(panelX, panelY, panelW, panelH, 12, "#160807");
+    this.strokeRoundRect(panelX, panelY, panelW, panelH, 12, "#ffab67", 2);
+
+    ctx.fillStyle = result.correct ? "#b6ffca" : "#ffbcb8";
+    ctx.font = "20px sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "top";
+    ctx.fillText(result.correct ? "Accusation Confirmed" : "Accusation Failed", this.viewWidth * 0.5, panelY + 22);
+
+    ctx.fillStyle = "#fff0dd";
+    ctx.font = "26px sans-serif";
+    ctx.fillText(
+      result.correct ? `You exposed ${result.imposterName}` : `${result.accusedName} was innocent`,
+      this.viewWidth * 0.5,
+      panelY + 56
+    );
+
+    ctx.fillStyle = "#e8c7a8";
+    ctx.font = "16px sans-serif";
+    this.wrapText(
+      `${result.imposterName} was the imposter. ${result.explanation}`,
+      panelX + 30,
+      panelY + 108,
+      panelW - 60,
+      22,
+      "left"
+    );
+
+    ctx.fillStyle = "#cfad8f";
+    ctx.font = "15px sans-serif";
+    ctx.fillText(`Misconception: ${result.misconceptionCategory}`, this.viewWidth * 0.5, panelY + 216);
+
+    const nextW = 220;
+    const nextH = 52;
+    const nextX = panelX + panelW * 0.5 - nextW - 14;
+    const nextY = panelY + panelH - 82;
+    this.interact.nextButton = { x: nextX, y: nextY, w: nextW, h: nextH };
+    this.roundRect(nextX, nextY, nextW, nextH, 9, "#80311f");
+    this.strokeRoundRect(nextX, nextY, nextW, nextH, 9, "#ffcda0", 2);
+    ctx.fillStyle = "#fff1de";
+    ctx.font = "18px sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("Next Round", nextX + nextW * 0.5, nextY + nextH * 0.5);
+
+    const backW = 220;
+    const backH = 52;
+    const backX = panelX + panelW * 0.5 + 14;
+    const backY = nextY;
+    this.interact.backButton = { x: backX, y: backY, w: backW, h: backH };
+    this.roundRect(backX, backY, backW, backH, 9, "#2c1411");
+    this.strokeRoundRect(backX, backY, backW, backH, 9, "#ffcda0", 2);
+    ctx.fillStyle = "#ffe5cb";
+    ctx.fillText("Back To Briefing", backX + backW * 0.5, backY + backH * 0.5);
+  }
+  drawLabel(x, y, text, fontSize) {
+    const ctx = this.ctx;
+    ctx.font = `${fontSize}px sans-serif`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.lineWidth = Math.max(2, Math.round(fontSize * 0.18));
+    ctx.strokeStyle = "#190907";
+    ctx.strokeText(text, x, y + 1);
+    ctx.fillStyle = "#ffe9cf";
+    ctx.fillText(text, x, y + 1);
+  }
+
+  wrapText(text, x, y, maxWidth, lineHeight, align) {
+    const ctx = this.ctx;
+    const words = String(text || "").split(" ");
+    let line = "";
+    let lineY = y;
+    const alignMode = align || "left";
+    ctx.textAlign = alignMode;
+
+    for (let i = 0; i < words.length; i += 1) {
+      const testLine = line ? `${line} ${words[i]}` : words[i];
+      const metrics = ctx.measureText(testLine).width;
+      if (metrics > maxWidth && line) {
+        const drawX = alignMode === "center" ? x + maxWidth * 0.5 : x;
+        ctx.fillText(line, drawX, lineY);
+        line = words[i];
+        lineY += lineHeight;
+      } else {
+        line = testLine;
+      }
+    }
+    if (line) {
+      const drawX = alignMode === "center" ? x + maxWidth * 0.5 : x;
+      ctx.fillText(line, drawX, lineY);
+    }
+  }
+
+  roundRect(x, y, w, h, r, fillStyle) {
+    const ctx = this.ctx;
+    const radius = Math.min(r, w * 0.5, h * 0.5);
+    ctx.beginPath();
+    ctx.moveTo(x + radius, y);
+    ctx.lineTo(x + w - radius, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + radius);
+    ctx.lineTo(x + w, y + h - radius);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
+    ctx.lineTo(x + radius, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - radius);
+    ctx.lineTo(x, y + radius);
+    ctx.quadraticCurveTo(x, y, x + radius, y);
+    ctx.closePath();
+    ctx.fillStyle = fillStyle;
+    ctx.fill();
+  }
+
+  strokeRoundRect(x, y, w, h, r, strokeStyle, lineWidth) {
+    const ctx = this.ctx;
+    const radius = Math.min(r, w * 0.5, h * 0.5);
+    ctx.beginPath();
+    ctx.moveTo(x + radius, y);
+    ctx.lineTo(x + w - radius, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + radius);
+    ctx.lineTo(x + w, y + h - radius);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
+    ctx.lineTo(x + radius, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - radius);
+    ctx.lineTo(x, y + radius);
+    ctx.quadraticCurveTo(x, y, x + radius, y);
+    ctx.closePath();
+    ctx.strokeStyle = strokeStyle;
+    ctx.lineWidth = lineWidth;
+    ctx.stroke();
+  }
+
 }
 
-window.addEventListener("load", init);
+if (typeof wx !== "undefined") {
+  // eslint-disable-next-line no-new
+  new ImposterProtocolMiniGame();
+}
